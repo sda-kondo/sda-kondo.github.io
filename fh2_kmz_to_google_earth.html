@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FH2 KMZ to Google Earth</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip for KMZ unpacking and batch ZIP export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- MapLibre GL JS v4 -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <!-- Three.js r128 for 3D aerial route rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      min-height: 480px;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+    .maplibregl-ctrl-attrib {
+      font-size: 10px !important;
+      background: rgba(15, 23, 42, 0.75) !important;
+      color: #cbd5e1 !important;
+    }
+    .maplibregl-ctrl-attrib a {
+      color: #93c5fd !important;
+    }
+    /* Waypoint badge floating at 3D aerial position */
+    .wp-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+      cursor: pointer;
+      user-select: none;
+      will-change: transform;
+      z-index: 12;
+    }
+    .wp-badge:hover {
+      z-index: 30;
+    }
+    .wp-badge:hover .wp-circle {
+      transform: scale(1.16);
+      background-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.45), 0 4px 10px rgba(0, 0, 0, 0.8);
+    }
+    .wp-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background-color: #1a73e8;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+      line-height: 1;
+      transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .wp-alt-label {
+      margin-top: 2px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1.1;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+    /* Preview-only takeoff "H" marker */
+    .home-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background-color: #16a34a;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+      pointer-events: none;
+      user-select: none;
+      will-change: transform;
+    }
+    #routeList::-webkit-scrollbar {
+      width: 6px;
+    }
+    #routeList::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    #routeList::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    #routeList::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex w-full h-full overflow-hidden">
+
+  <!-- Left Sidebar -->
+  <aside class="w-64 sm:w-72 lg:w-80 xl:w-96 flex-shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col h-full z-20 shadow-2xl">
+    <!-- Header -->
+    <div class="px-3.5 py-3 border-b border-slate-800 flex items-center gap-2.5 bg-slate-900/95">
+      <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 flex-shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+        </svg>
+      </div>
+      <h1 class="text-sm md:text-base font-bold tracking-tight text-white truncate">FH2 KMZ to Google Earth</h1>
+    </div>
+
+    <!-- Drop Zone with Overlaid Native File Input -->
+    <div class="p-3 border-b border-slate-800">
+      <div id="dropZone"
+        class="relative group flex flex-col items-center justify-center w-full h-24 md:h-28 px-3 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-slate-800/40 hover:bg-blue-950/20 cursor-pointer transition-all duration-150 select-none overflow-hidden">
+        <input id="fileInput" type="file" accept=".kmz,.kml" multiple
+          aria-label="KMZ / KML ファイルをドロップまたは選択"
+          class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+        <div class="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-800 group-hover:bg-blue-600/20 text-slate-400 group-hover:text-blue-400 flex items-center justify-center mb-1.5 transition-colors pointer-events-none">
+          <svg class="w-4 h-4 md:w-5 md:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <p class="text-xs font-semibold text-slate-200 group-hover:text-white text-center pointer-events-none">KMZ / KML ファイルをドロップ</p>
+        <p class="text-[11px] text-slate-400 mt-0.5 text-center pointer-events-none">またはクリックして選択（複数可）</p>
+      </div>
+      <div id="statusMsg" class="hidden mt-2 text-xs px-2.5 py-1.5 rounded-lg bg-red-950/60 border border-red-800/70 text-red-200"></div>
+    </div>
+
+    <!-- Route List Header -->
+    <div class="px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/60">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs font-semibold text-slate-300">ルート一覧</span>
+        <span id="routeCountBadge" class="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">0</span>
+      </div>
+      <button id="clearAllBtn" type="button" class="hidden text-[11px] text-slate-400 hover:text-red-400 transition-colors">
+        すべて削除
+      </button>
+    </div>
+
+    <!-- Route List -->
+    <div id="routeList" class="flex-1 overflow-y-auto p-2.5 md:p-3 space-y-2">
+      <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center px-3 py-6 text-slate-500">
+        <svg class="w-9 h-9 mb-2 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+          <line x1="9" y1="3" x2="9" y2="18"/>
+          <line x1="15" y1="6" x2="15" y2="21"/>
+        </svg>
+        <p class="text-xs font-medium text-slate-400">ルートがまだ読み込まれていません</p>
+      </div>
+    </div>
+
+    <!-- Batch Download Footer -->
+    <div class="p-3 border-t border-slate-800 bg-slate-900/95">
+      <button id="batchDownloadBtn" type="button" disabled
+        class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-950/30 transition-all">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>一括ダウンロード</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Right Full-Height 3D Map Area -->
+  <main id="mapContainer" class="flex-1 min-w-0 relative h-full bg-slate-950 overflow-hidden">
+    <div id="map" class="w-full h-full"></div>
+
+    <!-- Synchronized 2D Canvas 3D Projection Layer -->
+    <canvas id="routeCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-[5]"></canvas>
+
+    <!-- Projected HTML Badge Overlay (Waypoints & Optional H Marker) -->
+    <div id="markerOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+    <!-- Waypoint Hover Tooltip -->
+    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-xl px-3 py-2.5 shadow-2xl text-xs min-w-[180px] max-w-[260px]">
+      <div id="wpTooltipHeader" class="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-700/80">
+        <span id="wpTooltipTitle" class="font-bold text-blue-400">WP #1</span>
+        <span id="wpTooltipRoute" class="text-[10px] text-slate-400 truncate max-w-[140px]"></span>
+      </div>
+      <div class="space-y-1 text-[11px]">
+        <div class="flex justify-between gap-4">
+          <span class="text-slate-400 font-medium">ALT</span>
+          <span id="wpTooltipAlt" class="font-bold text-white">0 m</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-slate-400 font-medium">ASL</span>
+          <span id="wpTooltipAsl" class="font-medium text-slate-200">0 m</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-slate-400 font-medium">SPD</span>
+          <span id="wpTooltipSpd" class="font-medium text-emerald-300">0 m/s</span>
+        </div>
+        <div class="pt-1 mt-1 border-t border-slate-800 text-[10px] text-slate-400 font-mono truncate" id="wpTooltipCoord">
+          0.000000, 0.000000
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Left Base Map Switcher -->
+    <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl max-w-[calc(100%-175px)]">
+      <button type="button" data-basemap="esri"
+        class="basemap-btn px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all bg-blue-600 text-white shadow flex items-center gap-1">
+        <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="2" y1="12" x2="22" y2="12"/>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+        <span>衛星画像</span>
+      </button>
+      <button type="button" data-basemap="gsi_photo"
+        class="basemap-btn px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-1">
+        <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+        <span>空中写真</span>
+      </button>
+      <button type="button" data-basemap="gsi_pale"
+        class="basemap-btn px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-1">
+        <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>
+          <line x1="8" y1="2" x2="8" y2="18"/>
+          <line x1="16" y1="6" x2="16" y2="22"/>
+        </svg>
+        <span>淡色地図</span>
+      </button>
+    </div>
+
+    <!-- Top-Right 3D / 2D / Fit Camera Controls -->
+    <div class="absolute top-3 right-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
+      <button id="btn3D" type="button"
+        class="px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold bg-blue-600 text-white transition-all flex items-center gap-1">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+        </svg>
+        <span>3D</span>
+      </button>
+      <button id="btn2D" type="button"
+        class="px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all flex items-center gap-1">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+        </svg>
+        <span>2D</span>
+      </button>
+      <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+      <button id="btnFit" type="button"
+        class="px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all flex items-center gap-1">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"/>
+          <polyline points="9 21 3 21 3 15"/>
+          <line x1="21" y1="3" x2="14" y2="10"/>
+          <line x1="3" y1="21" x2="10" y2="14"/>
+        </svg>
+        <span>全体</span>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. SKILL.md (user:dji-kml-route-formatter) Speed Color Definitions
+    // =========================================================================
+    const SPEED_STYLES = {
+      15: { kmlColor: 'ff0000ff', hex: '#FF0000' },
+      14: { kmlColor: 'ff0033ff', hex: '#FF3300' },
+      13: { kmlColor: 'ff0066ff', hex: '#FF6600' },
+      12: { kmlColor: 'ff0099ff', hex: '#FF9900' },
+      11: { kmlColor: 'ff00ccff', hex: '#FFCC00' },
+      10: { kmlColor: 'ff00ffff', hex: '#FFFF00' },
+      9:  { kmlColor: 'ff00ffcc', hex: '#CCFF00' },
+      8:  { kmlColor: 'ff00ff66', hex: '#66FF00' },
+      7:  { kmlColor: 'ff66ff00', hex: '#00FF66' },
+      6:  { kmlColor: 'ffccff00', hex: '#00FFCC' },
+      5:  { kmlColor: 'ffffcc00', hex: '#00CCFF' },
+      4:  { kmlColor: 'ffff8800', hex: '#0088FF' },
+      3:  { kmlColor: 'ffff4400', hex: '#0044FF' },
+      2:  { kmlColor: 'ffff0044', hex: '#4400FF' },
+      1:  { kmlColor: 'ffff0099', hex: '#9900FF' }
+    };
+
+    // =========================================================================
+    // 2. Exact Decimal Arithmetic (BigInt + ROUND_HALF_UP matching Python Decimal)
+    // =========================================================================
+    function parseDecimalToBigInt(str) {
+      const cleaned = String(str).trim();
+      const match = cleaned.match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
+      if (!match) {
+        const num = Number(cleaned);
+        if (!Number.isFinite(num)) return { unscaled: 0n, scale: 0 };
+        return parseDecimalToBigInt(num.toFixed(10));
+      }
+      const sign = match[1] === '-' ? -1n : 1n;
+      const intPart = match[2];
+      const fracPart = match[3] || '';
+      const scale = fracPart.length;
+      const unscaled = sign * BigInt(intPart + fracPart);
+      return { unscaled, scale };
+    }
+
+    function subExactDecimals(aStr, bStr) {
+      const a = parseDecimalToBigInt(aStr);
+      const b = parseDecimalToBigInt(bStr);
+      const maxScale = Math.max(a.scale, b.scale);
+      const aScaled = a.unscaled * (10n ** BigInt(maxScale - a.scale));
+      const bScaled = b.unscaled * (10n ** BigInt(maxScale - b.scale));
+      return { unscaled: aScaled - bScaled, scale: maxScale };
+    }
+
+    function formatExactDecimal(decObj) {
+      const { unscaled, scale } = decObj;
+      if (scale === 0) return unscaled.toString();
+      const isNeg = unscaled < 0n;
+      const absVal = isNeg ? -unscaled : unscaled;
+      const raw = absVal.toString().padStart(scale + 1, '0');
+      const intPart = raw.slice(0, raw.length - scale);
+      let fracPart = raw.slice(raw.length - scale).replace(/0+$/, '');
+      const signStr = isNeg && (intPart !== '0' || fracPart !== '') ? '-' : '';
+      return fracPart ? `${signStr}${intPart}.${fracPart}` : `${signStr}${intPart}`;
+    }
+
+    function roundHalfUpToInt(decObj) {
+      const { unscaled, scale } = decObj;
+      if (scale === 0) return Number(unscaled);
+      const divisor = 10n ** BigInt(scale);
+      const half = divisor / 2n;
+      const isNegative = unscaled < 0n;
+      const absVal = isNegative ? -unscaled : unscaled;
+      const quotient = absVal / divisor;
+      const remainder = absVal % divisor;
+      const roundedAbs = remainder >= half ? quotient + 1n : quotient;
+      const result = isNegative ? -roundedAbs : roundedAbs;
+      return Number(result);
+    }
+
+    function roundSpeedHalfUpClamped(speedStr) {
+      const dec = parseDecimalToBigInt(speedStr);
+      const intVal = roundHalfUpToInt(dec);
+      return Math.max(1, Math.min(15, intVal));
+    }
+
+    // =========================================================================
+    // 3. XML / WPML / KMZ Parsing
+    // =========================================================================
+    function getElementsByLocalName(root, localName) {
+      if (!root) return [];
+      const byNs = root.getElementsByTagNameNS('*', localName);
+      if (byNs && byNs.length > 0) return Array.from(byNs);
+      const all = root.getElementsByTagName('*');
+      const res = [];
+      for (let i = 0; i < all.length; i++) {
+        if (all[i].localName === localName || all[i].nodeName.endsWith(':' + localName) || all[i].nodeName === localName) {
+          res.push(all[i]);
+        }
+      }
+      return res;
+    }
+
+    function getFirstTextByLocalName(root, localName) {
+      const els = getElementsByLocalName(root, localName);
+      for (const el of els) {
+        const txt = (el.textContent || '').trim();
+        if (txt !== '') return txt;
+      }
+      return null;
+    }
+
+    function parseXmlDocument(xmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'application/xml');
+      const err = doc.querySelector('parsererror');
+      if (err) {
+        throw new Error('XMLの解析に失敗しました。ファイル形式を確認してください。');
+      }
+      return doc;
+    }
+
+    function extractWaypointMapFromDoc(doc) {
+      const mapByIndex = new Map();
+      const placemarks = getElementsByLocalName(doc, 'Placemark');
+      placemarks.forEach((pm, idx) => {
+        const indexText = getFirstTextByLocalName(pm, 'index');
+        const key = indexText !== null ? indexText : String(idx);
+        const ellipsoidHeight = getFirstTextByLocalName(pm, 'ellipsoidHeight');
+        const executeHeight = getFirstTextByLocalName(pm, 'executeHeight');
+        const height = getFirstTextByLocalName(pm, 'height');
+        const waypointSpeed = getFirstTextByLocalName(pm, 'waypointSpeed');
+        const coordsText = getFirstTextByLocalName(pm, 'coordinates');
+        mapByIndex.set(key, {
+          ellipsoidHeight,
+          executeHeight,
+          height,
+          waypointSpeed,
+          coordsText
+        });
+      });
+      return mapByIndex;
+    }
+
+    function parseWpmlRoute(baseName, primaryXmlText, secondaryXmlText = null) {
+      const primaryDoc = parseXmlDocument(primaryXmlText);
+      const secondaryDoc = secondaryXmlText ? parseXmlDocument(secondaryXmlText) : null;
+
+      let takeoffRefText = getFirstTextByLocalName(primaryDoc, 'takeOffRefPoint');
+      if (!takeoffRefText && secondaryDoc) {
+        takeoffRefText = getFirstTextByLocalName(secondaryDoc, 'takeOffRefPoint');
+      }
+
+      let takeoffLat = null;
+      let takeoffLon = null;
+      let takeoffAltStr = null;
+
+      if (takeoffRefText) {
+        const parts = takeoffRefText.split(',').map(s => s.trim());
+        if (parts.length >= 3) {
+          takeoffLat = Number(parts[0]);
+          takeoffLon = Number(parts[1]);
+          takeoffAltStr = parts[2];
+        }
+      }
+
+      let autoFlightSpeedStr = getFirstTextByLocalName(primaryDoc, 'autoFlightSpeed');
+      if (!autoFlightSpeedStr && secondaryDoc) {
+        autoFlightSpeedStr = getFirstTextByLocalName(secondaryDoc, 'autoFlightSpeed');
+      }
+      if (!autoFlightSpeedStr) autoFlightSpeedStr = '5';
+
+      const secondaryMap = secondaryDoc ? extractWaypointMapFromDoc(secondaryDoc) : new Map();
+
+      const folders = getElementsByLocalName(primaryDoc, 'Folder');
+      let placemarks = [];
+      for (const folder of folders) {
+        const pms = getElementsByLocalName(folder, 'Placemark');
+        if (pms.length > 0) {
+          placemarks = placemarks.concat(pms);
+        }
+      }
+      if (placemarks.length === 0) {
+        placemarks = getElementsByLocalName(primaryDoc, 'Placemark');
+      }
+
+      const waypoints = [];
+
+      placemarks.forEach((pm, idx) => {
+        const coordsRaw = getFirstTextByLocalName(pm, 'coordinates');
+        if (!coordsRaw) return;
+
+        const coordParts = coordsRaw.split(',').map(s => s.trim());
+        if (coordParts.length < 2) return;
+
+        const lonStr = coordParts[0];
+        const latStr = coordParts[1];
+        const coordAltStr = coordParts.length >= 3 ? coordParts[2] : null;
+
+        const lon = Number(lonStr);
+        const lat = Number(latStr);
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+
+        const indexText = getFirstTextByLocalName(pm, 'index');
+        const lookupKey = indexText !== null ? indexText : String(idx);
+        const secEntry = secondaryMap.get(lookupKey);
+
+        let aslStr = getFirstTextByLocalName(pm, 'ellipsoidHeight');
+        if (!aslStr && secEntry && secEntry.ellipsoidHeight) {
+          aslStr = secEntry.ellipsoidHeight;
+        }
+        if (!aslStr) {
+          aslStr = getFirstTextByLocalName(pm, 'executeHeight') ||
+                   (secEntry && secEntry.executeHeight) ||
+                   coordAltStr ||
+                   getFirstTextByLocalName(pm, 'height') ||
+                   (secEntry && secEntry.height) ||
+                   '0';
+        }
+
+        let speedStr = getFirstTextByLocalName(pm, 'waypointSpeed');
+        if (!speedStr && secEntry && secEntry.waypointSpeed) {
+          speedStr = secEntry.waypointSpeed;
+        }
+        if (!speedStr) {
+          speedStr = autoFlightSpeedStr;
+        }
+
+        let altRounded = 0;
+        let altExactFloat = 0;
+        let altExactStr = '0';
+        if (takeoffAltStr !== null) {
+          const diffDec = subExactDecimals(aslStr, takeoffAltStr);
+          altRounded = roundHalfUpToInt(diffDec);
+          altExactStr = formatExactDecimal(diffDec);
+          altExactFloat = Number(aslStr) - Number(takeoffAltStr);
+        } else {
+          const fallbackHeight = getFirstTextByLocalName(pm, 'height') || (secEntry && secEntry.height);
+          if (fallbackHeight !== null) {
+            const dec = parseDecimalToBigInt(fallbackHeight);
+            altRounded = roundHalfUpToInt(dec);
+            altExactStr = formatExactDecimal(dec);
+            altExactFloat = Number(fallbackHeight);
+          } else {
+            const dec = parseDecimalToBigInt(aslStr);
+            altRounded = roundHalfUpToInt(dec);
+            altExactStr = formatExactDecimal(dec);
+            altExactFloat = Number(aslStr);
+          }
+        }
+
+        waypoints.push({
+          index: waypoints.length + 1,
+          lonStr,
+          latStr,
+          aslStr,
+          lon,
+          lat,
+          asl: Number(aslStr),
+          altRounded,
+          altExactStr,
+          altExactFloat: Math.max(0, altExactFloat),
+          speedStr,
+          speedNum: Number(speedStr) || 0,
+          speedStyleId: roundSpeedHalfUpClamped(speedStr)
+        });
+      });
+
+      if (waypoints.length === 0) {
+        throw new Error(`「${baseName}」から有効なウェイポイントが見つかりませんでした。`);
+      }
+
+      let totalDistanceM = 0;
+      let minAlt = Infinity;
+      let maxAlt = -Infinity;
+
+      for (let i = 0; i < waypoints.length; i++) {
+        const wp = waypoints[i];
+        if (wp.altRounded < minAlt) minAlt = wp.altRounded;
+        if (wp.altRounded > maxAlt) maxAlt = wp.altRounded;
+        if (i > 0) {
+          totalDistanceM += haversineMeters(
+            waypoints[i - 1].lat,
+            waypoints[i - 1].lon,
+            wp.lat,
+            wp.lon
+          );
+        }
+      }
+
+      return {
+        id: 'route_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+        name: baseName,
+        visible: true,
+        showHome: false,
+        hasTakeoffRef: takeoffAltStr !== null,
+        takeoff: (takeoffLat !== null && takeoffLon !== null)
+          ? { lat: takeoffLat, lon: takeoffLon, altStr: takeoffAltStr }
+          : null,
+        waypoints,
+        totalDistanceM,
+        minAlt: Number.isFinite(minAlt) ? minAlt : 0,
+        maxAlt: Number.isFinite(maxAlt) ? maxAlt : 0
+      };
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDistance(meters) {
+      if (meters >= 1000) {
+        return (meters / 1000).toFixed(2) + ' km';
+      }
+      return Math.round(meters) + ' m';
+    }
+
+    // =========================================================================
+    // 4. SKILL.md Compliant Google Earth KML Generator
+    // =========================================================================
+    function escapeXml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function generateGoogleEarthKml(route) {
+      const lines = [];
+      lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+      lines.push('<kml xmlns="http://www.opengis.net/kml/2.2">');
+      lines.push('  <Document>');
+      lines.push(`    <name>${escapeXml(route.name)}</name>`);
+
+      for (let s = 15; s >= 1; s--) {
+        const st = SPEED_STYLES[s];
+        lines.push(`    <Style id="speed_${s}">`);
+        lines.push('      <LineStyle>');
+        lines.push(`        <color>${st.kmlColor}</color>`);
+        lines.push('        <width>3</width>');
+        lines.push('      </LineStyle>');
+        lines.push('    </Style>');
+      }
+
+      route.waypoints.forEach((wp) => {
+        const i = wp.index;
+        lines.push(`    <Style id="wp_${i}">`);
+        lines.push('      <IconStyle>');
+        lines.push('        <scale>1.0</scale>');
+        lines.push('        <Icon>');
+        lines.push(`          <href><![CDATA[https://ui-avatars.com/api/?name=${i}&background=1a73e8&color=ffffff&rounded=true&bold=true&size=64&length=2&format=png]]></href>`);
+        lines.push('        </Icon>');
+        lines.push('      </IconStyle>');
+        lines.push('      <LabelStyle>');
+        lines.push('        <color>ffffffff</color>');
+        lines.push('        <scale>0.8</scale>');
+        lines.push('      </LabelStyle>');
+        lines.push('      <LineStyle>');
+        lines.push('        <color>ffffffff</color>');
+        lines.push('        <width>1</width>');
+        lines.push('      </LineStyle>');
+        lines.push('    </Style>');
+      });
+
+      lines.push('    <Folder>');
+      lines.push('      <name>ALT</name>');
+      route.waypoints.forEach((wp) => {
+        lines.push('      <Placemark>');
+        lines.push(`        <name>${wp.altRounded}</name>`);
+        lines.push(`        <description>ALT: ${wp.altRounded} m</description>`);
+        lines.push(`        <styleUrl>#wp_${wp.index}</styleUrl>`);
+        lines.push('        <Point>');
+        lines.push('          <extrude>1</extrude>');
+        lines.push('          <altitudeMode>absolute</altitudeMode>');
+        lines.push(`          <coordinates>${wp.lonStr},${wp.latStr},${wp.aslStr}</coordinates>`);
+        lines.push('        </Point>');
+        lines.push('      </Placemark>');
+      });
+      lines.push('    </Folder>');
+
+      lines.push('    <Folder>');
+      lines.push('      <name>SPD</name>');
+      const wps = route.waypoints;
+      if (wps.length >= 2) {
+        const groups = [];
+        let currentGroup = {
+          speedStr: wps[0].speedStr,
+          styleId: wps[0].speedStyleId,
+          points: [wps[0], wps[1]]
+        };
+
+        for (let i = 1; i < wps.length - 1; i++) {
+          const segSpeedStr = wps[i].speedStr;
+          const segStyleId = wps[i].speedStyleId;
+          if (segSpeedStr === currentGroup.speedStr && segStyleId === currentGroup.styleId) {
+            currentGroup.points.push(wps[i + 1]);
+          } else {
+            groups.push(currentGroup);
+            currentGroup = {
+              speedStr: segSpeedStr,
+              styleId: segStyleId,
+              points: [wps[i], wps[i + 1]]
+            };
+          }
+        }
+        groups.push(currentGroup);
+
+        groups.forEach((grp) => {
+          const coordLines = grp.points
+            .map(p => `${p.lonStr},${p.latStr},${p.aslStr}`)
+            .join('\n            ');
+          lines.push('      <Placemark>');
+          lines.push(`        <name>${escapeXml(grp.speedStr)}</name>`);
+          lines.push(`        <description>SPD: ${escapeXml(grp.speedStr)} m/s</description>`);
+          lines.push(`        <styleUrl>#speed_${grp.styleId}</styleUrl>`);
+          lines.push('        <LineString>');
+          lines.push('          <altitudeMode>absolute</altitudeMode>');
+          lines.push('          <tessellate>0</tessellate>');
+          lines.push('          <coordinates>');
+          lines.push(`            ${coordLines}`);
+          lines.push('          </coordinates>');
+          lines.push('        </LineString>');
+          lines.push('      </Placemark>');
+        });
+      }
+      lines.push('    </Folder>');
+
+      lines.push('  </Document>');
+      lines.push('</kml>');
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // 5. Application State & Native File Ingestion (.kmz / .kml)
+    // =========================================================================
+    const state = {
+      routes: [],
+      basemap: 'esri',
+      is3D: true
+    };
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const statusMsg = document.getElementById('statusMsg');
+    const routeList = document.getElementById('routeList');
+    const emptyState = document.getElementById('emptyState');
+    const routeCountBadge = document.getElementById('routeCountBadge');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const batchDownloadBtn = document.getElementById('batchDownloadBtn');
+    const markerOverlay = document.getElementById('markerOverlay');
+    const routeCanvas = document.getElementById('routeCanvas');
+    const wpTooltip = document.getElementById('wpTooltip');
+    const wpTooltipTitle = document.getElementById('wpTooltipTitle');
+    const wpTooltipRoute = document.getElementById('wpTooltipRoute');
+    const wpTooltipAlt = document.getElementById('wpTooltipAlt');
+    const wpTooltipAsl = document.getElementById('wpTooltipAsl');
+    const wpTooltipSpd = document.getElementById('wpTooltipSpd');
+    const wpTooltipCoord = document.getElementById('wpTooltipCoord');
+
+    function positionWpTooltip(clientX, clientY) {
+      if (!wpTooltip || wpTooltip.classList.contains('hidden')) return;
+      const pad = 12;
+      const rect = wpTooltip.getBoundingClientRect();
+      let left = clientX + 14;
+      let top = clientY - rect.height / 2;
+
+      if (left + rect.width + pad > window.innerWidth) {
+        left = clientX - rect.width - 14;
+      }
+      if (top < pad) top = pad;
+      if (top + rect.height + pad > window.innerHeight) {
+        top = window.innerHeight - rect.height - pad;
+      }
+
+      wpTooltip.style.left = `${left}px`;
+      wpTooltip.style.top = `${top}px`;
+    }
+
+    function showWpTooltip(route, wp, isLast, clientX, clientY) {
+      if (!wpTooltip) return;
+      wpTooltipTitle.textContent = `WP #${wp.index}`;
+      wpTooltipRoute.textContent = route.name;
+      wpTooltipAlt.textContent = `${wp.altExactStr} m`;
+      wpTooltipAsl.textContent = `${wp.aslStr} m`;
+      wpTooltipSpd.textContent = isLast ? '終点' : `${wp.speedStr} m/s`;
+      wpTooltipCoord.textContent = `${wp.latStr}, ${wp.lonStr}`;
+      wpTooltip.classList.remove('hidden');
+      positionWpTooltip(clientX, clientY);
+    }
+
+    function hideWpTooltip() {
+      if (wpTooltip) {
+        wpTooltip.classList.add('hidden');
+      }
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        statusMsg.classList.add('hidden');
+        statusMsg.textContent = '';
+        return;
+      }
+      statusMsg.textContent = msg;
+      statusMsg.classList.remove('hidden');
+    }
+
+    async function handleFiles(fileList) {
+      showError('');
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      const addedRoutes = [];
+
+      for (const file of files) {
+        const lower = file.name.toLowerCase();
+        const baseName = file.name.replace(/\.(kmz|kml|wpml)$/i, '');
+
+        try {
+          if (lower.endsWith('.kmz')) {
+            if (typeof JSZip === 'undefined') {
+              throw new Error('JSZip ライブラリの読み込みに失敗しました。ネットワーク接続を確認してください。');
+            }
+            const arrayBuffer = await file.arrayBuffer();
+            const zip = await JSZip.loadAsync(arrayBuffer);
+
+            let waylinesContent = null;
+            let templateContent = null;
+            let fallbackKmlContent = null;
+
+            const entries = Object.keys(zip.files).filter((path) => {
+              const f = zip.files[path];
+              if (f.dir) return false;
+              if (path.startsWith('__MACOSX/') || path.split('/').pop().startsWith('._')) return false;
+              return true;
+            });
+
+            for (const path of entries) {
+              const fname = path.split('/').pop().toLowerCase();
+              if (fname === 'waylines.wpml') {
+                waylinesContent = await zip.files[path].async('string');
+              } else if (fname === 'template.kml') {
+                templateContent = await zip.files[path].async('string');
+              } else if (!fallbackKmlContent && (fname.endsWith('.wpml') || fname.endsWith('.kml'))) {
+                fallbackKmlContent = await zip.files[path].async('string');
+              }
+            }
+
+            const primaryXml = waylinesContent || templateContent || fallbackKmlContent;
+            const secondaryXml = (waylinesContent && templateContent) ? templateContent : null;
+
+            if (!primaryXml) {
+              throw new Error(`「${file.name}」内に waylines.wpml または template.kml が見つかりませんでした。`);
+            }
+
+            const route = parseWpmlRoute(baseName, primaryXml, secondaryXml);
+            addedRoutes.push(route);
+          } else if (lower.endsWith('.kml') || lower.endsWith('.wpml')) {
+            const xmlText = await file.text();
+            const route = parseWpmlRoute(baseName, xmlText, null);
+            addedRoutes.push(route);
+          } else {
+            throw new Error(`未対応のファイル形式です: ${file.name}（.kmz または .kml を選択してください）`);
+          }
+        } catch (err) {
+          console.error(err);
+          showError(err.message || `「${file.name}」の読み込みに失敗しました。`);
+        }
+      }
+
+      if (addedRoutes.length > 0) {
+        state.routes.push(...addedRoutes);
+        renderRouteList();
+        rebuildThreeScene();
+        fitAllRoutes();
+      }
+      if (fileInput) {
+        fileInput.value = '';
+      }
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target && e.target.files && e.target.files.length > 0) {
+        handleFiles(e.target.files);
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, () => {
+        dropZone.classList.add('border-blue-500', 'bg-blue-950/30');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, () => {
+        dropZone.classList.remove('border-blue-500', 'bg-blue-950/30');
+      });
+    });
+
+    window.addEventListener('dragover', (e) => {
+      if (e.target !== fileInput) {
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener('drop', (e) => {
+      if (e.target !== fileInput) {
+        e.preventDefault();
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleFiles(e.dataTransfer.files);
+        }
+      }
+    });
+
+    // =========================================================================
+    // 6. Route List UI Rendering & Sandboxed-Safe Downloads
+    // =========================================================================
+    function downloadBlob(blob, filename) {
+      try {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      } catch (e) {
+        const reader = new FileReader();
+        reader.onload = function () {
+          const a = document.createElement('a');
+          a.href = reader.result;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
+        reader.readAsDataURL(blob);
+      }
+    }
+
+    function downloadSingleRoute(route) {
+      const kml = generateGoogleEarthKml(route);
+      const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml;charset=utf-8' });
+      downloadBlob(blob, `${route.name}.kml`);
+    }
+
+    batchDownloadBtn.addEventListener('click', async () => {
+      if (state.routes.length === 0) return;
+      if (state.routes.length === 1) {
+        downloadSingleRoute(state.routes[0]);
+        return;
+      }
+      const zip = new JSZip();
+      const usedNames = new Map();
+      state.routes.forEach((route) => {
+        let base = route.name;
+        const count = usedNames.get(base) || 0;
+        usedNames.set(base, count + 1);
+        const fileName = count === 0 ? `${base}.kml` : `${base}_${count + 1}.kml`;
+        zip.file(fileName, generateGoogleEarthKml(route));
+      });
+      const content = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(content, 'google_earth_routes.zip');
+    });
+
+    clearAllBtn.addEventListener('click', () => {
+      state.routes = [];
+      showError('');
+      renderRouteList();
+      rebuildThreeScene();
+    });
+
+    function renderRouteList() {
+      routeCountBadge.textContent = String(state.routes.length);
+      batchDownloadBtn.disabled = state.routes.length === 0;
+      clearAllBtn.classList.toggle('hidden', state.routes.length === 0);
+
+      Array.from(routeList.querySelectorAll('.route-card')).forEach((el) => el.remove());
+
+      if (state.routes.length === 0) {
+        emptyState.classList.remove('hidden');
+        updateVisualOverlays();
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      state.routes.forEach((route) => {
+        const card = document.createElement('div');
+        card.className = `route-card rounded-xl border p-2.5 md:p-3 transition-all ${
+          route.visible
+            ? 'bg-slate-800/75 border-slate-700/90 shadow-md'
+            : 'bg-slate-900/50 border-slate-800/80 opacity-60'
+        }`;
+
+        const distText = formatDistance(route.totalDistanceM);
+        const altRangeText = `ALT ${route.minAlt} m – ${route.maxAlt} m`;
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1 cursor-pointer route-focus-area">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full flex-shrink-0 ${route.visible ? 'bg-blue-500' : 'bg-slate-600'}"></span>
+                <p class="text-xs font-bold text-slate-100 truncate">${escapeXml(route.name)}</p>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
+                <span class="font-medium text-slate-300">${route.waypoints.length} WP</span>
+                <span class="font-medium text-slate-300">${distText}</span>
+                <span>${altRangeText}</span>
+              </div>
+              ${!route.hasTakeoffRef ? `
+                <div class="mt-1">
+                  <span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-700/50 text-amber-300">基準高度なし</span>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="flex items-center gap-1 flex-shrink-0">
+              ${route.takeoff ? `
+                <button type="button" class="toggle-home-btn w-7 h-7 rounded-lg text-xs font-extrabold border transition-colors flex items-center justify-center ${
+                  route.showHome
+                    ? 'bg-emerald-600/25 border-emerald-500 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                }" title="基準離陸地点">
+                  H
+                </button>
+              ` : ''}
+
+              <button type="button" class="toggle-vis-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center transition-colors">
+                ${route.visible ? `
+                  <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                ` : `
+                  <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                `}
+              </button>
+
+              <button type="button" class="dl-route-btn w-7 h-7 rounded-lg bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white flex items-center justify-center transition-colors">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </button>
+
+              <button type="button" class="del-route-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector('.route-focus-area').addEventListener('click', () => {
+          fitRouteBounds(route);
+        });
+
+        const homeBtn = card.querySelector('.toggle-home-btn');
+        if (homeBtn) {
+          homeBtn.addEventListener('click', () => {
+            route.showHome = !route.showHome;
+            renderRouteList();
+            updateVisualOverlays();
+          });
+        }
+
+        card.querySelector('.toggle-vis-btn').addEventListener('click', () => {
+          route.visible = !route.visible;
+          renderRouteList();
+          rebuildThreeScene();
+        });
+
+        card.querySelector('.dl-route-btn').addEventListener('click', () => {
+          downloadSingleRoute(route);
+        });
+
+        card.querySelector('.del-route-btn').addEventListener('click', () => {
+          state.routes = state.routes.filter(r => r.id !== route.id);
+          renderRouteList();
+          rebuildThreeScene();
+        });
+
+        routeList.appendChild(card);
+      });
+
+      updateVisualOverlays();
+    }
+
+    // =========================================================================
+    // 7. MapLibre GL JS v4 + Three.js 3D Layer + True 3D mercatorMatrix Projection
+    // =========================================================================
+    const BASEMAP_STYLES = {
+      esri: {
+        version: 8,
+        sources: {
+          rasterTiles: {
+            type: 'raster',
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+            ],
+            tileSize: 256,
+            attribution: 'Tiles &copy; Esri'
+          }
+        },
+        layers: [{ id: 'base-layer', type: 'raster', source: 'rasterTiles', minzoom: 0, maxzoom: 22 }]
+      },
+      gsi_photo: {
+        version: 8,
+        sources: {
+          rasterTiles: {
+            type: 'raster',
+            tiles: [
+              'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg'
+            ],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院'
+          }
+        },
+        layers: [{ id: 'base-layer', type: 'raster', source: 'rasterTiles', minzoom: 2, maxzoom: 18 }]
+      },
+      gsi_pale: {
+        version: 8,
+        sources: {
+          rasterTiles: {
+            type: 'raster',
+            tiles: [
+              'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'
+            ],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院'
+          }
+        },
+        layers: [{ id: 'base-layer', type: 'raster', source: 'rasterTiles', minzoom: 2, maxzoom: 18 }]
+      }
+    };
+
+    let map = null;
+    let threeLayerObj = null;
+    let lastRenderMatrix = null;
+
+    function createThreeAerialLayer() {
+      const layer = {
+        id: 'aerial-3d-routes',
+        type: 'custom',
+        renderingMode: '3d',
+        camera: null,
+        scene: null,
+        renderer: null,
+        routeGroup: null,
+        mapInstance: null,
+
+        onAdd(mapInstance, gl) {
+          this.mapInstance = mapInstance;
+          this.camera = new THREE.Camera();
+          this.scene = new THREE.Scene();
+          this.routeGroup = new THREE.Group();
+          this.scene.add(this.routeGroup);
+
+          this.renderer = new THREE.WebGLRenderer({
+            canvas: mapInstance.getCanvas(),
+            context: gl,
+            antialias: true
+          });
+          this.renderer.autoClear = false;
+          this.rebuildGeometry();
+        },
+
+        rebuildGeometry() {
+          if (!this.routeGroup) return;
+
+          while (this.routeGroup.children.length > 0) {
+            const child = this.routeGroup.children[0];
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) child.material.dispose();
+            this.routeGroup.remove(child);
+          }
+
+          state.routes.forEach((route) => {
+            if (!route.visible || route.waypoints.length === 0) return;
+
+            const wps = route.waypoints;
+            const aerialCoords = [];
+            const groundCoords = [];
+
+            wps.forEach((wp) => {
+              const altMeters = Math.max(0, wp.altExactFloat);
+              const mcAerial = maplibregl.MercatorCoordinate.fromLngLat([wp.lon, wp.lat], altMeters);
+              const mcGround = maplibregl.MercatorCoordinate.fromLngLat([wp.lon, wp.lat], 0);
+              aerialCoords.push(new THREE.Vector3(mcAerial.x, mcAerial.y, mcAerial.z));
+              groundCoords.push(new THREE.Vector3(mcGround.x, mcGround.y, mcGround.z));
+            });
+
+            // 1. White vertical drop lines from aerial waypoint down to ground (z = 0), no ground dots
+            const dropLinePositions = [];
+            for (let i = 0; i < wps.length; i++) {
+              const a = aerialCoords[i];
+              const g = groundCoords[i];
+              dropLinePositions.push(a.x, a.y, a.z, g.x, g.y, g.z);
+            }
+
+            if (dropLinePositions.length > 0) {
+              const dropGeom = new THREE.BufferGeometry();
+              dropGeom.setAttribute('position', new THREE.Float32BufferAttribute(dropLinePositions, 3));
+              const dropMat = new THREE.LineBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.85,
+                depthTest: false
+              });
+              const dropLines = new THREE.LineSegments(dropGeom, dropMat);
+              dropLines.frustumCulled = false;
+              this.routeGroup.add(dropLines);
+            }
+
+            // 2. Speed color-coded 3D aerial flight segments
+            for (let i = 0; i < wps.length - 1; i++) {
+              const p1 = aerialCoords[i];
+              const p2 = aerialCoords[i + 1];
+              const styleId = wps[i].speedStyleId;
+              const hexColor = (SPEED_STYLES[styleId] || SPEED_STYLES[5]).hex;
+
+              const segGeom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+              const segMat = new THREE.LineBasicMaterial({
+                color: new THREE.Color(hexColor),
+                linewidth: 3,
+                depthTest: false
+              });
+              const segLine = new THREE.Line(segGeom, segMat);
+              segLine.frustumCulled = false;
+              this.routeGroup.add(segLine);
+            }
+          });
+
+          if (this.mapInstance) {
+            this.mapInstance.triggerRepaint();
+          }
+        },
+
+        render(gl, matrix) {
+          lastRenderMatrix = matrix;
+          if (!this.renderer || !this.scene || !this.camera) return;
+          this.camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix);
+          this.renderer.resetState();
+          this.renderer.render(this.scene, this.camera);
+        }
+      };
+
+      return layer;
+    }
+
+    function ensureCustomLayer() {
+      if (!map) return;
+      if (!threeLayerObj) {
+        threeLayerObj = createThreeAerialLayer();
+      }
+      if (map.isStyleLoaded()) {
+        if (!map.getLayer('aerial-3d-routes')) {
+          map.addLayer(threeLayerObj);
+        }
+        threeLayerObj.rebuildGeometry();
+      } else {
+        setTimeout(ensureCustomLayer, 100);
+      }
+    }
+
+    function rebuildThreeScene() {
+      ensureCustomLayer();
+      if (threeLayerObj) {
+        threeLayerObj.rebuildGeometry();
+      }
+      updateVisualOverlays();
+      if (map) {
+        map.triggerRepaint();
+      }
+    }
+
+    // True 3D Mercator projection using MapLibre GL JS v4 mercatorMatrix / pixelMatrix
+    function projectLngLatAlt(lon, lat, altMeters) {
+      if (!map) return null;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], altMeters);
+      const canvas = map.getCanvas();
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+
+      const mercMatrix =
+        (map.transform && map.transform.mercatorMatrix) ||
+        lastRenderMatrix ||
+        (map.transform && map.transform.projMatrix);
+
+      if (mercMatrix && mercMatrix.length === 16) {
+        const x = mc.x;
+        const y = mc.y;
+        const z = mc.z;
+
+        const clipX = mercMatrix[0] * x + mercMatrix[4] * y + mercMatrix[8] * z + mercMatrix[12];
+        const clipY = mercMatrix[1] * x + mercMatrix[5] * y + mercMatrix[9] * z + mercMatrix[13];
+        const clipW = mercMatrix[3] * x + mercMatrix[7] * y + mercMatrix[11] * z + mercMatrix[15];
+
+        if (clipW <= 0) return null;
+
+        const ndcX = clipX / clipW;
+        const ndcY = clipY / clipW;
+
+        return {
+          x: ((ndcX + 1) * 0.5) * width,
+          y: ((1 - ndcY) * 0.5) * height
+        };
+      }
+
+      if (map.transform && map.transform.pixelMatrix && map.transform.worldSize) {
+        const pm = map.transform.pixelMatrix;
+        const ws = map.transform.worldSize;
+        const wx = mc.x * ws;
+        const wy = mc.y * ws;
+        const wz = mc.z * ws;
+
+        const px = pm[0] * wx + pm[4] * wy + pm[8] * wz + pm[12];
+        const py = pm[1] * wx + pm[5] * wy + pm[9] * wz + pm[13];
+        const pw = pm[3] * wx + pm[7] * wy + pm[11] * wz + pm[15];
+
+        if (pw <= 0) return null;
+        return { x: px / pw, y: py / pw };
+      }
+
+      const groundPt = map.project([lon, lat]);
+      const pitchRad = (map.getPitch() * Math.PI) / 180;
+      const metersPerPx = mc.meterInMercatorCoordinateUnits() * 512 * Math.pow(2, map.getZoom());
+      const verticalOffsetPx = altMeters * metersPerPx * Math.sin(pitchRad);
+      return {
+        x: groundPt.x,
+        y: groundPt.y - verticalOffsetPx
+      };
+    }
+
+    // Draw crisp 3D aerial lines & vertical white drop lines onto synchronized 2D Canvas overlay
+    function drawRouteCanvas() {
+      if (!map || !routeCanvas) return;
+      const mapEl = map.getCanvas();
+      const width = mapEl.clientWidth;
+      const height = mapEl.clientHeight;
+      if (width <= 0 || height <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+
+      if (routeCanvas.width !== targetW || routeCanvas.height !== targetH) {
+        routeCanvas.width = targetW;
+        routeCanvas.height = targetH;
+      }
+
+      const ctx = routeCanvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      state.routes.forEach((route) => {
+        if (!route.visible || route.waypoints.length === 0) return;
+
+        const wps = route.waypoints;
+        const aerialPts = [];
+        const groundPts = [];
+
+        for (let i = 0; i < wps.length; i++) {
+          const wp = wps[i];
+          const altMeters = Math.max(0, wp.altExactFloat);
+          aerialPts.push(projectLngLatAlt(wp.lon, wp.lat, altMeters));
+          groundPts.push(projectLngLatAlt(wp.lon, wp.lat, 0));
+        }
+
+        // 1. White vertical drop lines (without bottom dots)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < wps.length; i++) {
+          const a = aerialPts[i];
+          const g = groundPts[i];
+          if (a && g) {
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(g.x, g.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Speed color-coded 3D aerial flight lines
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        for (let i = 0; i < wps.length - 1; i++) {
+          const p1 = aerialPts[i];
+          const p2 = aerialPts[i + 1];
+          if (!p1 || !p2) continue;
+
+          const styleId = wps[i].speedStyleId;
+          const hexColor = (SPEED_STYLES[styleId] || SPEED_STYLES[5]).hex;
+
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = hexColor;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function updateOverlayBadges() {
+      if (!map || !markerOverlay) return;
+      const frag = document.createDocumentFragment();
+      const canvas = map.getCanvas();
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+
+      state.routes.forEach((route) => {
+        if (!route.visible) return;
+
+        // Preview-only green "H" takeoff marker
+        if (route.showHome && route.takeoff) {
+          const homePt = projectLngLatAlt(route.takeoff.lon, route.takeoff.lat, 0) ||
+                         map.project([route.takeoff.lon, route.takeoff.lat]);
+          if (homePt && homePt.x >= -40 && homePt.x <= width + 40 && homePt.y >= -40 && homePt.y <= height + 40) {
+            const hEl = document.createElement('div');
+            hEl.className = 'home-badge';
+            hEl.style.left = `${homePt.x.toFixed(1)}px`;
+            hEl.style.top = `${homePt.y.toFixed(1)}px`;
+            hEl.textContent = 'H';
+            frag.appendChild(hEl);
+          }
+        }
+
+        // Waypoint blue circle badges at 3D aerial elevation
+        const totalWps = route.waypoints.length;
+        route.waypoints.forEach((wp, idx) => {
+          const altMeters = Math.max(0, wp.altExactFloat);
+          const pt = projectLngLatAlt(wp.lon, wp.lat, altMeters);
+          if (!pt) return;
+          if (pt.x < -50 || pt.x > width + 50 || pt.y < -50 || pt.y > height + 50) return;
+
+          const isLast = idx === totalWps - 1;
+          const badge = document.createElement('div');
+          badge.className = 'wp-badge';
+          badge.style.left = `${pt.x.toFixed(1)}px`;
+          badge.style.top = `${pt.y.toFixed(1)}px`;
+          badge.innerHTML = `
+            <div class="wp-circle">${wp.index}</div>
+            <div class="wp-alt-label">${wp.altRounded}</div>
+          `;
+
+          badge.addEventListener('mouseenter', (e) => {
+            showWpTooltip(route, wp, isLast, e.clientX, e.clientY);
+          });
+          badge.addEventListener('mousemove', (e) => {
+            positionWpTooltip(e.clientX, e.clientY);
+          });
+          badge.addEventListener('mouseleave', () => {
+            hideWpTooltip();
+          });
+          badge.addEventListener('wheel', (e) => {
+            if (map && map.getCanvas()) {
+              map.getCanvas().dispatchEvent(new WheelEvent(e.type, e));
+            }
+          }, { passive: true });
+
+          frag.appendChild(badge);
+        });
+      });
+
+      markerOverlay.innerHTML = '';
+      markerOverlay.appendChild(frag);
+    }
+
+    function updateVisualOverlays() {
+      drawRouteCanvas();
+      updateOverlayBadges();
+    }
+
+    function fitRouteBounds(route) {
+      if (!map || !route || route.waypoints.length === 0) return;
+      const bounds = new maplibregl.LngLatBounds();
+      route.waypoints.forEach((wp) => bounds.extend([wp.lon, wp.lat]));
+      if (route.showHome && route.takeoff) {
+        bounds.extend([route.takeoff.lon, route.takeoff.lat]);
+      }
+      map.fitBounds(bounds, {
+        padding: { top: 90, bottom: 80, left: 80, right: 80 },
+        pitch: state.is3D ? 58 : 0,
+        duration: 800,
+        maxZoom: 18.5
+      });
+    }
+
+    function fitAllRoutes() {
+      if (!map) return;
+      const visibleRoutes = state.routes.filter(r => r.visible && r.waypoints.length > 0);
+      if (visibleRoutes.length === 0) return;
+
+      const bounds = new maplibregl.LngLatBounds();
+      visibleRoutes.forEach((route) => {
+        route.waypoints.forEach((wp) => bounds.extend([wp.lon, wp.lat]));
+        if (route.showHome && route.takeoff) {
+          bounds.extend([route.takeoff.lon, route.takeoff.lat]);
+        }
+      });
+
+      map.fitBounds(bounds, {
+        padding: { top: 90, bottom: 80, left: 80, right: 80 },
+        pitch: state.is3D ? 58 : 0,
+        duration: 800,
+        maxZoom: 18.5
+      });
+    }
+
+    function initMap() {
+      try {
+        map = new maplibregl.Map({
+          container: 'map',
+          style: BASEMAP_STYLES.esri,
+          center: [141.3545, 43.0618],
+          zoom: 12,
+          pitch: 58,
+          bearing: -15,
+          maxPitch: 85,
+          antialias: true,
+          failIfMajorPerformanceCaveat: false,
+          preserveDrawingBuffer: true
+        });
+
+        map.on('load', () => {
+          map.resize();
+          ensureCustomLayer();
+          updateVisualOverlays();
+        });
+
+        map.on('style.load', () => {
+          ensureCustomLayer();
+          updateVisualOverlays();
+        });
+
+        map.on('render', updateVisualOverlays);
+        map.on('move', () => {
+          hideWpTooltip();
+          updateVisualOverlays();
+        });
+        map.on('resize', updateVisualOverlays);
+
+        const mapContainer = document.getElementById('mapContainer');
+        if (window.ResizeObserver && mapContainer) {
+          const ro = new ResizeObserver(() => {
+            if (map) {
+              map.resize();
+              updateVisualOverlays();
+            }
+          });
+          ro.observe(mapContainer);
+        }
+      } catch (err) {
+        console.error('Map initialization error:', err);
+        showError('地図の初期化中にエラーが発生しました: ' + err.message);
+      }
+    }
+
+    document.querySelectorAll('.basemap-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-basemap');
+        if (!key || !BASEMAP_STYLES[key] || state.basemap === key) return;
+        state.basemap = key;
+
+        document.querySelectorAll('.basemap-btn').forEach((b) => {
+          if (b === btn) {
+            b.className = 'basemap-btn px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all bg-blue-600 text-white shadow flex items-center gap-1';
+          } else {
+            b.className = 'basemap-btn px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-1';
+          }
+        });
+
+        if (map) {
+          map.setStyle(BASEMAP_STYLES[key]);
+        }
+      });
+    });
+
+    const btn3D = document.getElementById('btn3D');
+    const btn2D = document.getElementById('btn2D');
+    const btnFit = document.getElementById('btnFit');
+
+    btn3D.addEventListener('click', () => {
+      state.is3D = true;
+      btn3D.className = 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold bg-blue-600 text-white transition-all flex items-center gap-1';
+      btn2D.className = 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all flex items-center gap-1';
+      if (map) {
+        map.easeTo({ pitch: 58, duration: 500 });
+      }
+    });
+
+    btn2D.addEventListener('click', () => {
+      state.is3D = false;
+      btn2D.className = 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold bg-blue-600 text-white transition-all flex items-center gap-1';
+      btn3D.className = 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[11px] md:text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all flex items-center gap-1';
+      if (map) {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+      }
+    });
+
+    btnFit.addEventListener('click', () => {
+      fitAllRoutes();
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initMap);
+    } else {
+      initMap();
+    }
+  </script>
+</body>
+</html>
