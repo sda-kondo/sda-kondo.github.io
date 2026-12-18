@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KML / XLSX Viewer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .maplibregl-ctrl-attrib {
+      font-size: 10px !important;
+      background: rgba(15, 23, 42, 0.78) !important;
+      color: #cbd5e1 !important;
+    }
+    .maplibregl-ctrl-attrib a { color: #93c5fd !important; }
+    .wp-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+      cursor: pointer;
+      user-select: none;
+      will-change: transform;
+      z-index: 12;
+    }
+    .wp-badge:hover { z-index: 30; }
+    .wp-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background-color: #1a73e8;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+      line-height: 1;
+    }
+    .wp-alt-label {
+      margin-top: 2px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1.1;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex w-full h-full overflow-hidden">
+
+  <!-- Left Sidebar -->
+  <aside class="w-80 lg:w-96 flex-shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col h-full z-20 shadow-2xl">
+    <!-- Header -->
+    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h1 class="text-sm font-bold text-white truncate">KML / XLSX Viewer</h1>
+      </div>
+      <button id="openClassifyModalBtn" type="button"
+        class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 flex-shrink-0 transition-colors">
+        ルート判別修正
+      </button>
+    </div>
+
+    <!-- Drop Zone -->
+    <div class="p-3 border-b border-slate-800">
+      <label id="dropZone"
+        class="relative flex flex-col items-center justify-center w-full h-24 px-3 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-slate-800/40 hover:bg-blue-950/20 cursor-pointer transition-all select-none">
+        <input id="fileInput" type="file" accept=".kmz,.xlsx,.kml" multiple class="sr-only" />
+        <p class="text-xs font-semibold text-slate-200 text-center">KMZ / XLSX をドロップ</p>
+        <p class="text-[11px] text-slate-400 mt-0.5 text-center">またはクリックして選択（複数可）</p>
+      </label>
+      <div id="statusMsg" class="hidden mt-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-200 whitespace-pre-wrap max-h-28 overflow-y-auto custom-scrollbar"></div>
+    </div>
+
+    <!-- Area Tabs & Route Select -->
+    <div class="px-3 py-2.5 border-b border-slate-800 space-y-2 bg-slate-900/70">
+      <div class="grid grid-cols-4 gap-1">
+        <button type="button" data-area="滝西" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">滝西</button>
+        <button type="button" data-area="滝下" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">滝下</button>
+        <button type="button" data-area="札久留" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">札久留</button>
+        <button type="button" data-area="白鳥" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">白鳥</button>
+      </div>
+      <div>
+        <select id="filterRouteSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+          <option value="">すべてのルート</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Combined List -->
+    <div id="flightList" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+      <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center px-4 text-slate-500">
+        <p class="text-xs font-medium text-slate-400">KMZ または XLSX を読み込んでください</p>
+      </div>
+      <div id="itemsContainer" class="space-y-2"></div>
+    </div>
+
+    <!-- Bottom Fixed: Legend & Export -->
+    <div class="mt-auto flex-shrink-0">
+      <!-- Legend -->
+      <div class="px-3 py-2 border-t border-slate-800 bg-slate-900/80 text-[10px] text-slate-300 space-y-1.5">
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="font-semibold text-slate-400 w-10">XLSX</span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-2.5 rounded-sm bg-orange-500/40 border border-orange-500"></span>
+            停止時視野
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-2.5 rounded-sm bg-yellow-400/35 border border-yellow-400"></span>
+            停止後走査
+          </span>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="font-semibold text-slate-400 w-10">KMZ</span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-3 rounded-full bg-blue-600 border border-white"></span>
+            WP
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-4 h-3 rounded bg-slate-950/90 border border-slate-700"></span>
+            ALT
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="inline-flex items-center gap-1">
+              <span class="text-[9px] text-slate-400">1</span>
+              <span class="w-8 h-1.5 rounded-full" style="background: linear-gradient(to right, #9900FF, #0088FF, #00FF66, #FFFF00, #FF0000);"></span>
+              <span class="text-[9px] text-slate-400">15</span>
+            </span>
+            SPD
+          </span>
+        </div>
+      </div>
+
+      <!-- Footer Export -->
+      <div class="p-3 border-t border-slate-800 bg-slate-900/95">
+        <button id="exportMergedKmlBtn" type="button" disabled
+          class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all">
+          KML ダウンロード
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Map Area -->
+  <main id="mapContainer" class="flex-1 min-w-0 relative h-full bg-slate-950 overflow-hidden">
+    <div id="map" class="w-full h-full"></div>
+    <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+    <div id="markerOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-[11]"></div>
+
+    <!-- Waypoint Hover Tooltip -->
+    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-lg px-2.5 py-1.5 shadow-xl text-xs font-semibold whitespace-nowrap"></div>
+
+    <!-- Top-Left Basemap Switcher -->
+    <div class="absolute top-3 left-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
+      <button type="button" data-basemap="esri" class="basemap-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow flex items-center gap-1">
+        <span>衛星画像</span>
+      </button>
+      <button type="button" data-basemap="gsi_photo" class="basemap-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-1">
+        <span>空中写真</span>
+      </button>
+      <button type="button" data-basemap="gsi_pale" class="basemap-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-1">
+        <span>淡色地図</span>
+      </button>
+    </div>
+
+    <!-- Top-Right 2D / 3D / Fit -->
+    <div class="absolute top-3 right-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
+      <button id="btn2D" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white">2D</button>
+      <button id="btn3D" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80">3D</button>
+      <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+      <button id="btnFit" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80">全体</button>
+    </div>
+  </main>
+
+  <!-- Route Classification Modal -->
+  <div id="classifyModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-white">ルート判別修正</h2>
+        <button id="closeClassifyModalBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">閉じる</button>
+      </div>
+      <div id="classifyModalBody" class="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar"></div>
+    </div>
+  </div>
+
+  <script>
+    const AREA_NAMES = ['滝西', '滝下', '札久留', '白鳥'];
+    const AREA_EN_MAP = {
+      '滝西': 'Eagle',
+      '滝下': 'Kite',
+      '札久留': 'Hawk',
+      '白鳥': 'Swan'
+    };
+
+    const SPEED_STYLES = {
+      15: { kmlColor: 'ff0000ff', hex: '#FF0000' },
+      14: { kmlColor: 'ff0033ff', hex: '#FF3300' },
+      13: { kmlColor: 'ff0066ff', hex: '#FF6600' },
+      12: { kmlColor: 'ff0099ff', hex: '#FF9900' },
+      11: { kmlColor: 'ff00ccff', hex: '#FFCC00' },
+      10: { kmlColor: 'ff00ffff', hex: '#FFFF00' },
+      9:  { kmlColor: 'ff00ffcc', hex: '#CCFF00' },
+      8:  { kmlColor: 'ff00ff66', hex: '#66FF00' },
+      7:  { kmlColor: 'ff66ff00', hex: '#00FF66' },
+      6:  { kmlColor: 'ffccff00', hex: '#00FFCC' },
+      5:  { kmlColor: 'ffffcc00', hex: '#00CCFF' },
+      4:  { kmlColor: 'ffff8800', hex: '#0088FF' },
+      3:  { kmlColor: 'ffff4400', hex: '#0044FF' },
+      2:  { kmlColor: 'ffff0044', hex: '#4400FF' },
+      1:  { kmlColor: 'ffff0099', hex: '#9900FF' }
+    };
+
+    const BASEMAP_STYLES = {
+      esri: {
+        version: 8,
+        sources: {
+          raster: {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256,
+            attribution: 'Tiles &copy; Esri'
+          }
+        },
+        layers: [{ id: 'base', type: 'raster', source: 'raster' }]
+      },
+      gsi_photo: {
+        version: 8,
+        sources: {
+          raster: {
+            type: 'raster',
+            tiles: ['https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg'],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院'
+          }
+        },
+        layers: [{ id: 'base', type: 'raster', source: 'raster', minzoom: 2, maxzoom: 18 }]
+      },
+      gsi_pale: {
+        version: 8,
+        sources: {
+          raster: {
+            type: 'raster',
+            tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院'
+          }
+        },
+        layers: [{ id: 'base', type: 'raster', source: 'raster', minzoom: 2, maxzoom: 18 }]
+      }
+    };
+
+    const state = {
+      flights: [],
+      routeOverlays: [],
+      loadOrder: [],
+      manualOverrides: new Map(),
+      basemap: 'esri',
+      is3D: false,
+      filters: {
+        area: '',
+        routeName: ''
+      }
+    };
+
+    let map = null;
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const markerOverlay = document.getElementById('markerOverlay');
+    const wpTooltip = document.getElementById('wpTooltip');
+
+    function escapeXml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function showStatus(msg, isError = false) {
+      const el = document.getElementById('statusMsg');
+      if (!el) return;
+      if (!msg) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+      }
+      el.textContent = msg;
+      el.className = `mt-2 text-[11px] px-2.5 py-1.5 rounded-lg border whitespace-pre-wrap max-h-28 overflow-y-auto custom-scrollbar ${
+        isError
+          ? 'bg-red-950/70 border-red-800/70 text-red-200'
+          : 'bg-slate-800/90 border-slate-700 text-slate-200'
+      }`;
+      el.classList.remove('hidden');
+    }
+
+    function detectAreaFromText(text) {
+      const s = String(text || '');
+      for (const area of AREA_NAMES) {
+        if (s.includes(area)) return area;
+      }
+      const lower = s.toLowerCase();
+      if (lower.includes('eagle') || lower.includes('takinishi')) return '滝西';
+      if (lower.includes('kite') || lower.includes('takishita')) return '滝下';
+      if (lower.includes('hawk') || lower.includes('fushikuru') || lower.includes('sakuru')) return '札久留';
+      if (lower.includes('swan') || lower.includes('hakucho')) return '白鳥';
+      return '';
+    }
+
+    function formatFlightTimestamp(timeStr, fallbackName = '') {
+      const s = String(timeStr || '').trim();
+      const m1 = s.match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}):(\d{2})/);
+      if (m1) return `${m1[1]}${m1[2]}${m1[3]}-${m1[4]}${m1[5]}`;
+      const f = String(fallbackName || '');
+      const m2 = f.match(/(\d{8})[-_](\d{4})/);
+      if (m2) return `${m2[1]}-${m2[2]}`;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    }
+
+    function getFlightDisplayName(flight) {
+      if (!flight) return 'Route';
+      const cls = classifyFlight(flight);
+      const area = cls.area || flight.area || detectAreaFromText(flight.name);
+      const areaEn = AREA_EN_MAP[area] || (area || 'Route');
+      const firstTime = flight.points && flight.points[0] ? flight.points[0].timeStr : '';
+      const ts = formatFlightTimestamp(firstTime, flight.name);
+      return `${ts}_${areaEn}`;
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function destinationLatLon(lat, lon, bearingDeg, distM) {
+      const R = 6378137;
+      const brng = (bearingDeg * Math.PI) / 180;
+      const lat1 = (lat * Math.PI) / 180;
+      const lon1 = (lon * Math.PI) / 180;
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(distM / R) +
+        Math.cos(lat1) * Math.sin(distM / R) * Math.cos(brng)
+      );
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brng) * Math.sin(distM / R) * Math.cos(lat1),
+        Math.cos(distM / R) - Math.sin(lat1) * Math.sin(lat2)
+      );
+      return { lat: (lat2 * 180) / Math.PI, lon: (lon2 * 180) / Math.PI };
+    }
+
+    function buildConvexHull(points) {
+      if (!points || points.length < 3) return points || [];
+      const sorted = [...points].sort((a, b) => (a.lon === b.lon ? a.lat - b.lat : a.lon - b.lon));
+      const cross = (o, a, b) => (a.lon - o.lon) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lon - o.lon);
+      const lower = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+      }
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+      }
+      upper.pop();
+      lower.pop();
+      return lower.concat(upper);
+    }
+
+    function projectDirectionalFootprint(pt) {
+      const alt = Math.max(8, Number(pt.alt) || 40);
+      const yaw = Number.isFinite(pt.yaw) ? pt.yaw : 0;
+      const pitch = Number.isFinite(pt.pitch) ? pt.pitch : -45;
+      const pitchRad = Math.max(12, Math.min(89, Math.abs(pitch))) * (Math.PI / 180);
+      const centerDist = Math.min(260, Math.max(14, alt / Math.tan(pitchRad)));
+      const slant = Math.sqrt(alt * alt + centerDist * centerDist);
+      const halfSpan = Math.min(95, Math.max(12, slant * 0.32));
+      const depth = Math.min(85, Math.max(10, slant * 0.22));
+
+      const cNear = destinationLatLon(pt.lat, pt.lon, yaw, Math.max(4, centerDist - depth * 0.5));
+      const cFar = destinationLatLon(pt.lat, pt.lon, yaw, centerDist + depth * 0.5);
+      const p1 = destinationLatLon(cNear.lat, cNear.lon, yaw - 90, halfSpan * 0.7);
+      const p2 = destinationLatLon(cNear.lat, cNear.lon, yaw + 90, halfSpan * 0.7);
+      const p3 = destinationLatLon(cFar.lat, cFar.lon, yaw + 90, halfSpan);
+      const p4 = destinationLatLon(cFar.lat, cFar.lon, yaw - 90, halfSpan);
+      return [p1, p2, p3, p4];
+    }
+
+    function buildSweepPolygons(points, pauseEntries) {
+      const polys = [];
+      if (!points || points.length === 0 || !pauseEntries || pauseEntries.length === 0) return polys;
+      for (const entry of pauseEntries) {
+        const startIdx = Math.max(0, (entry.pointIdx ?? entry.idx ?? 0));
+        const originPt = points[startIdx] || entry.pt;
+        const corners = [...(entry.corners || [])];
+        const maxSteps = 45;
+        for (let i = startIdx + 1; i < Math.min(points.length, startIdx + maxSteps); i++) {
+          const p = points[i];
+          if (haversineMeters(originPt.lat, originPt.lon, p.lat, p.lon) > 120) break;
+          corners.push(...projectDirectionalFootprint(p));
+        }
+        const hull = buildConvexHull(corners);
+        if (hull.length >= 3) polys.push(hull);
+      }
+      return polys;
+    }
+
+    function classifyFlight(flight) {
+      if (state.manualOverrides.has(flight.id)) {
+        const label = state.manualOverrides.get(flight.id);
+        return { label, area: detectAreaFromText(label) || flight.area || '', reason: '手動' };
+      }
+      if (state.routeOverlays.length > 0 && flight.points.length >= 2) {
+        const fStart = flight.points[0];
+        const fEnd = flight.points[flight.points.length - 1];
+        let bestRoute = null;
+        let bestScore = -1;
+
+        for (const r of state.routeOverlays) {
+          if (!r.coords || r.coords.length < 2) continue;
+          const rStart = r.coords[0];
+          const rEnd = r.coords[r.coords.length - 1];
+
+          const dStart = haversineMeters(fStart.lat, fStart.lon, rStart.lat, rStart.lon);
+          const dEnd = haversineMeters(fEnd.lat, fEnd.lon, rEnd.lat, rEnd.lon);
+          const dRevStart = haversineMeters(fStart.lat, fStart.lon, rEnd.lat, rEnd.lon);
+          const dRevEnd = haversineMeters(fEnd.lat, fEnd.lon, rStart.lat, rStart.lon);
+
+          const endpointMatch = (dStart <= 250 && dEnd <= 250) || (dRevStart <= 250 && dRevEnd <= 250);
+          let score = 0;
+          if (endpointMatch) score += 70;
+          else if (Math.min(dStart, dEnd) <= 250) score += 25;
+
+          const sampleStep = Math.max(1, Math.floor(flight.points.length / 40));
+          let hits = 0;
+          let total = 0;
+          for (let i = 0; i < flight.points.length; i += sampleStep) {
+            const pt = flight.points[i];
+            total++;
+            const near = r.coords.some(rc => haversineMeters(pt.lat, pt.lon, rc.lat, rc.lon) <= 150);
+            if (near) hits++;
+          }
+          score += (total > 0 ? hits / total : 0) * 30;
+          if (flight.area && r.area && flight.area === r.area) score += 10;
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestRoute = r;
+          }
+        }
+        if (bestRoute && bestScore >= 55) {
+          return { label: bestRoute.name, area: bestRoute.area || flight.area || '', reason: '自動' };
+        }
+      }
+      return { label: 'その他', area: flight.area || '', reason: '自動' };
+    }
+
+    function getElementsByLocalName(root, localName) {
+      if (!root) return [];
+      const byNs = root.getElementsByTagNameNS('*', localName);
+      if (byNs && byNs.length > 0) return Array.from(byNs);
+      return Array.from(root.getElementsByTagName('*')).filter(
+        el => el.localName === localName || el.nodeName.endsWith(':' + localName) || el.nodeName === localName
+      );
+    }
+
+    function getFirstTextByLocalName(root, localName) {
+      const els = getElementsByLocalName(root, localName);
+      for (const el of els) {
+        const txt = (el.textContent || '').trim();
+        if (txt !== '') return txt;
+      }
+      return null;
+    }
+
+    function parseWpmlCoords(xmlText) {
+      const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('XMLの解析に失敗しました');
+
+      const takeoffRef = getFirstTextByLocalName(doc, 'takeOffRefPoint');
+      let takeoffAlt = null;
+      if (takeoffRef) {
+        const parts = takeoffRef.split(',').map(s => Number(s.trim()));
+        if (parts.length >= 3 && Number.isFinite(parts[2])) takeoffAlt = parts[2];
+      }
+      const autoSpeed = Number(getFirstTextByLocalName(doc, 'autoFlightSpeed')) || 5;
+
+      const folders = getElementsByLocalName(doc, 'Folder');
+      let placemarks = [];
+      for (const folder of folders) {
+        const pms = getElementsByLocalName(folder, 'Placemark');
+        if (pms.length > 0) placemarks = placemarks.concat(pms);
+      }
+      if (placemarks.length === 0) placemarks = getElementsByLocalName(doc, 'Placemark');
+
+      const coords = [];
+      placemarks.forEach((pm) => {
+        const raw = getFirstTextByLocalName(pm, 'coordinates');
+        if (!raw) return;
+        const parts = raw.split(',').map(s => s.trim());
+        if (parts.length < 2) return;
+        const lon = Number(parts[0]);
+        const lat = Number(parts[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+        const aslStr = getFirstTextByLocalName(pm, 'ellipsoidHeight') ||
+                       getFirstTextByLocalName(pm, 'executeHeight') ||
+                       (parts.length >= 3 ? parts[2] : null) ||
+                       getFirstTextByLocalName(pm, 'height') || '0';
+        const aslNum = Number(aslStr) || 0;
+        const relAlt = takeoffAlt !== null ? aslNum - takeoffAlt : (Number(getFirstTextByLocalName(pm, 'height')) || aslNum);
+        const speedNum = Number(getFirstTextByLocalName(pm, 'waypointSpeed')) || autoSpeed;
+        const speedStyleId = Math.max(1, Math.min(15, Math.round(speedNum)));
+
+        coords.push({
+          index: coords.length + 1,
+          lat,
+          lon,
+          alt: relAlt,
+          aslStr,
+          altExactFloat: Math.max(0, relAlt),
+          altRounded: Math.round(relAlt),
+          speedNum,
+          speedStyleId
+        });
+      });
+      return coords;
+    }
+
+    async function parseKmzFile(file) {
+      const lower = file.name.toLowerCase();
+      let coords = [];
+      if (lower.endsWith('.kml')) {
+        coords = parseWpmlCoords(await file.text());
+      } else {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const entries = Object.keys(zip.files).filter(p => {
+          if (zip.files[p].dir) return false;
+          const base = p.split('/').pop() || '';
+          return !p.startsWith('__MACOSX/') && !base.startsWith('._');
+        });
+        let waylinesXml = null, templateXml = null, fallbackXml = null;
+        for (const p of entries) {
+          const fname = (p.split('/').pop() || '').toLowerCase();
+          if (fname === 'waylines.wpml') waylinesXml = await zip.files[p].async('string');
+          else if (fname === 'template.kml') templateXml = await zip.files[p].async('string');
+          else if (!fallbackXml && (fname.endsWith('.wpml') || fname.endsWith('.kml'))) fallbackXml = await zip.files[p].async('string');
+        }
+        const candidates = [waylinesXml, templateXml, fallbackXml].filter(Boolean);
+        for (const xml of candidates) {
+          try {
+            coords = parseWpmlCoords(xml);
+            if (coords.length > 0) break;
+          } catch (_) {}
+        }
+      }
+      if (coords.length === 0) throw new Error('有効な座標が見つかりませんでした');
+      const name = file.name.replace(/\.(kmz|kml|wpml)$/i, '');
+      return {
+        id: 'kmz_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name,
+        area: detectAreaFromText(name),
+        visible: true,
+        coords
+      };
+    }
+
+    function extractFlightHubFields(rowValues) {
+      let lat = null, lon = null, alt = 0, yaw = null, pitch = null, status = '', timeStr = '';
+      for (const raw of rowValues) {
+        if (raw == null) continue;
+        const s = String(raw);
+        const latM = s.match(/緯度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
+        const lonM = s.match(/経度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
+        const altM = s.match(/高度\s*([+-]?\d+(?:\.\d+)?)/);
+        const yawM = s.match(/yaw[：:]\s*([+-]?\d+(?:\.\d+)?)/i);
+        const pitchM = s.match(/pitch[：:]\s*([+-]?\d+(?:\.\d+)?)/i);
+        if (latM) lat = Number(latM[1]);
+        if (lonM) lon = Number(lonM[1]);
+        if (altM) alt = Number(altM[1]);
+        if (yawM) yaw = Number(yawM[1]);
+        if (pitchM) pitch = Number(pitchM[1]);
+        if (/停止|hover|pause|brake/i.test(s) && !status) status = s.trim();
+        if (!timeStr && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(s.trim())) {
+          timeStr = s.trim();
+        }
+      }
+      return { lat, lon, alt, yaw, pitch, status, timeStr };
+    }
+
+    async function parseXlsxFile(file) {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheetNames = wb.SheetNames || [];
+      const flightSheet = sheetNames.find(n => n.includes('飛行データ')) || sheetNames[0];
+      if (!flightSheet) throw new Error('シートが見つかりませんでした');
+
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[flightSheet], { header: 1, raw: false });
+      const points = [];
+      const pauseEntries = [];
+      let inPause = false;
+
+      rows.forEach((row) => {
+        if (!Array.isArray(row) || row.length === 0) return;
+        const f = extractFlightHubFields(row);
+        if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon)) return;
+        if (f.lat === 0 && f.lon === 0) return;
+        if (Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return;
+
+        const pt = {
+          lat: f.lat,
+          lon: f.lon,
+          alt: Number.isFinite(f.alt) ? f.alt : 0,
+          yaw: f.yaw,
+          pitch: f.pitch,
+          status: f.status,
+          timeStr: f.timeStr
+        };
+        const pointIdx = points.length;
+        points.push(pt);
+
+        const isPause = Boolean(f.status && /停止|hover|pause|brake/i.test(f.status));
+        if (isPause && !inPause) {
+          pauseEntries.push({ pointIdx, pt, corners: projectDirectionalFootprint(pt) });
+        }
+        inPause = isPause;
+      });
+
+      if (points.length === 0) {
+        throw new Error('有効な緯度・経度レコードが見つかりませんでした');
+      }
+
+      const sweepPolygons = buildSweepPolygons(points, pauseEntries);
+      return {
+        id: 'xlsx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: file.name,
+        area: detectAreaFromText(file.name),
+        visible: true,
+        points,
+        pauseEntries,
+        sweepPolygons
+      };
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+      const errors = [];
+
+      for (const file of files) {
+        const lower = file.name.toLowerCase();
+        try {
+          if (lower.endsWith('.kmz') || lower.endsWith('.kml')) {
+            const routeObj = await parseKmzFile(file);
+            state.routeOverlays.push(routeObj);
+            state.loadOrder.push({ kind: 'kmz', id: routeObj.id });
+          } else if (lower.endsWith('.xlsx')) {
+            const flightObj = await parseXlsxFile(file);
+            state.flights.push(flightObj);
+            state.loadOrder.push({ kind: 'xlsx', id: flightObj.id });
+          } else {
+            errors.push(`${file.name}: 未対応の拡張子です`);
+          }
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message || '読み込みエラー'}`);
+        }
+      }
+
+      if (errors.length > 0) showStatus(errors.join('\n'), true);
+      else showStatus('', false);
+
+      renderAll();
+      fitAll();
+    }
+
+    function getAreaScopedRoutes() {
+      if (!state.filters.area) return state.routeOverlays;
+      return state.routeOverlays.filter(r => r.area === state.filters.area);
+    }
+
+    function getAreaScopedFlights() {
+      if (!state.filters.area) return state.flights;
+      return state.flights.filter(f => (classifyFlight(f).area || f.area) === state.filters.area);
+    }
+
+    function renderAll() {
+      const scopedRoutes = getAreaScopedRoutes();
+      const scopedFlights = getAreaScopedFlights();
+
+      const routeSelect = document.getElementById('filterRouteSelect');
+      if (routeSelect) {
+        const currentVal = state.filters.routeName;
+        const names = new Set(scopedRoutes.map(r => r.name));
+        for (const f of scopedFlights) {
+          const cls = classifyFlight(f);
+          if (cls.label && cls.label !== '未設定' && cls.label !== 'その他') names.add(cls.label);
+        }
+        const getAreaOrder = name => {
+          const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
+          return idx === -1 ? AREA_NAMES.length : idx;
+        };
+        const sortedNames = Array.from(names).sort((a, b) => {
+          const orderDiff = getAreaOrder(a) - getAreaOrder(b);
+          if (orderDiff !== 0) return orderDiff;
+          return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
+        });
+        routeSelect.innerHTML = '<option value="">すべてのルート</option>';
+        for (const name of sortedNames) {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          routeSelect.appendChild(opt);
+        }
+        routeSelect.value = names.has(currentVal) ? currentVal : '';
+        if (routeSelect.value !== currentVal) state.filters.routeName = routeSelect.value;
+      }
+
+      const visibleRoutes = scopedRoutes.filter(r => !state.filters.routeName || r.name === state.filters.routeName);
+      const visibleFlights = scopedFlights.filter(f => !state.filters.routeName || classifyFlight(f).label === state.filters.routeName);
+      const visibleRouteMap = new Map(visibleRoutes.map(r => [r.id, r]));
+      const visibleFlightMap = new Map(visibleFlights.map(f => [f.id, f]));
+
+      const emptyEl = document.getElementById('emptyState');
+      const itemsContainer = document.getElementById('itemsContainer');
+
+      itemsContainer.innerHTML = '';
+      emptyEl.classList.toggle('hidden', visibleRoutes.length > 0 || visibleFlights.length > 0);
+
+      for (const entry of state.loadOrder) {
+        if (entry.kind === 'kmz') {
+          const r = visibleRouteMap.get(entry.id);
+          if (!r) continue;
+          const card = document.createElement('div');
+          card.className = 'item-card rounded-xl border border-slate-700/80 bg-slate-800/60 p-2.5 flex items-center justify-between gap-2';
+          card.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-cyan-300 truncate">${escapeXml(r.name)}</p>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button type="button" class="vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${r.visible ? '非表示にする' : '表示する'}">
+                ${r.visible ? `
+                  <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                ` : `
+                  <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                `}
+              </button>
+              <button type="button" class="del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="このKMZをクリア">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          `;
+          card.querySelector('.vis-btn').addEventListener('click', () => { r.visible = !r.visible; renderAll(); });
+          card.querySelector('.del-btn').addEventListener('click', () => {
+            const removedName = r.name;
+            state.routeOverlays = state.routeOverlays.filter(x => x.id !== r.id);
+            state.loadOrder = state.loadOrder.filter(x => x.id !== r.id);
+            if (state.filters.routeName === removedName && !state.routeOverlays.some(x => x.name === removedName)) {
+              state.filters.routeName = '';
+            }
+            renderAll();
+          });
+          itemsContainer.appendChild(card);
+        } else {
+          const f = visibleFlightMap.get(entry.id);
+          if (!f) continue;
+          const cls = classifyFlight(f);
+          const displayName = getFlightDisplayName(f);
+          const card = document.createElement('div');
+          card.className = 'item-card rounded-xl border border-slate-700/80 bg-slate-800/60 p-2.5 flex items-center justify-between gap-2';
+          card.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
+              <p class="text-[10px] text-amber-300 truncate">${escapeXml(cls.label)}</p>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button type="button" class="vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${f.visible ? '非表示にする' : '表示する'}">
+                ${f.visible ? `
+                  <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                ` : `
+                  <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                `}
+              </button>
+              <button type="button" class="del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="このXLSXをクリア">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          `;
+          card.querySelector('.vis-btn').addEventListener('click', () => { f.visible = !f.visible; renderAll(); });
+          card.querySelector('.del-btn').addEventListener('click', () => {
+            state.flights = state.flights.filter(x => x.id !== f.id);
+            state.loadOrder = state.loadOrder.filter(x => x.id !== f.id);
+            state.manualOverrides.delete(f.id);
+            renderAll();
+          });
+          itemsContainer.appendChild(card);
+        }
+      }
+
+      document.getElementById('exportMergedKmlBtn').disabled = visibleRoutes.length === 0 && visibleFlights.length === 0;
+      drawOverlay();
+    }
+
+    function projectLngLatAlt(lon, lat, altMeters) {
+      if (!map) return null;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], altMeters);
+      const canvas = map.getCanvas();
+      const mercMatrix = map.transform && (map.transform.mercatorMatrix || map.transform.projMatrix);
+      if (mercMatrix && mercMatrix.length === 16) {
+        const clipX = mercMatrix[0] * mc.x + mercMatrix[4] * mc.y + mercMatrix[8] * mc.z + mercMatrix[12];
+        const clipY = mercMatrix[1] * mc.x + mercMatrix[5] * mc.y + mercMatrix[9] * mc.z + mercMatrix[13];
+        const clipW = mercMatrix[3] * mc.x + mercMatrix[7] * mc.y + mercMatrix[11] * mc.z + mercMatrix[15];
+        if (clipW <= 0) return null;
+        return {
+          x: ((clipX / clipW + 1) * 0.5) * canvas.clientWidth,
+          y: ((1 - clipY / clipW) * 0.5) * canvas.clientHeight
+        };
+      }
+      return map.project([lon, lat]);
+    }
+
+    function drawOverlay() {
+      if (!map || !overlayCanvas) return;
+      const canvas = map.getCanvas();
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      if (overlayCanvas.width !== Math.round(w * dpr) || overlayCanvas.height !== Math.round(h * dpr)) {
+        overlayCanvas.width = Math.round(w * dpr);
+        overlayCanvas.height = Math.round(h * dpr);
+      }
+
+      const ctx = overlayCanvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const scopedRoutes = getAreaScopedRoutes().filter(r => r.visible && (!state.filters.routeName || r.name === state.filters.routeName));
+      const scopedFlights = getAreaScopedFlights().filter(f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName));
+      const hitPolygons = [];
+
+      // Ground layer: post-pause sweep (yellow) and pause FOV (orange)
+      for (const f of scopedFlights) {
+        const displayName = getFlightDisplayName(f);
+        for (const poly of f.sweepPolygons || []) {
+          if (poly.length < 3) continue;
+          const pts = poly.map(c => map.project([c.lon, c.lat]));
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          hitPolygons.push({ pts, label: displayName });
+        }
+        for (const entry of f.pauseEntries || []) {
+          const corners = entry.corners || [];
+          if (corners.length < 3) continue;
+          const pts = corners.map(c => map.project([c.lon, c.lat]));
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(234, 88, 12, 0.95)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          hitPolygons.push({ pts, label: displayName });
+        }
+      }
+      window.__hitPolygons = hitPolygons;
+
+      // 3D Route layer: white vertical drop lines + speed color-coded flight lines
+      const frag = document.createDocumentFragment();
+      for (const r of scopedRoutes) {
+        const wps = r.coords || [];
+        if (wps.length === 0) continue;
+        const aerialPts = wps.map(wp => projectLngLatAlt(wp.lon, wp.lat, state.is3D ? (wp.altExactFloat || 0) : 0));
+        const groundPts = wps.map(wp => projectLngLatAlt(wp.lon, wp.lat, 0));
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < wps.length; i++) {
+          if (aerialPts[i] && groundPts[i]) {
+            ctx.moveTo(aerialPts[i].x, aerialPts[i].y);
+            ctx.lineTo(groundPts[i].x, groundPts[i].y);
+          }
+        }
+        ctx.stroke();
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < wps.length - 1; i++) {
+          const p1 = aerialPts[i];
+          const p2 = aerialPts[i + 1];
+          if (!p1 || !p2) continue;
+          const hex = (SPEED_STYLES[wps[i].speedStyleId] || SPEED_STYLES[5]).hex;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.strokeStyle = hex;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+
+        wps.forEach((wp, idx) => {
+          const pt = aerialPts[idx];
+          if (!pt || pt.x < -50 || pt.x > w + 50 || pt.y < -50 || pt.y > h + 50) return;
+          const badge = document.createElement('div');
+          badge.className = 'wp-badge';
+          badge.style.left = `${pt.x.toFixed(1)}px`;
+          badge.style.top = `${pt.y.toFixed(1)}px`;
+          badge.innerHTML = `<div class="wp-circle">${wp.index}</div><div class="wp-alt-label">${wp.altRounded}</div>`;
+          frag.appendChild(badge);
+        });
+      }
+
+      markerOverlay.innerHTML = '';
+      markerOverlay.appendChild(frag);
+      ctx.restore();
+    }
+
+    function fitAll() {
+      if (!map) return;
+      const bounds = new maplibregl.LngLatBounds();
+      let hasPt = false;
+      for (const r of getAreaScopedRoutes()) {
+        if (!r.visible) continue;
+        for (const c of r.coords) { bounds.extend([c.lon, c.lat]); hasPt = true; }
+      }
+      for (const f of getAreaScopedFlights()) {
+        if (!f.visible) continue;
+        for (const p of f.points) { bounds.extend([p.lon, p.lat]); hasPt = true; }
+      }
+      if (hasPt) map.fitBounds(bounds, { padding: 70, pitch: state.is3D ? 55 : 0, duration: 600 });
+    }
+
+    function exportMergedKml() {
+      const scopedRoutes = getAreaScopedRoutes().filter(r => r.visible && (!state.filters.routeName || r.name === state.filters.routeName));
+      const scopedFlights = getAreaScopedFlights().filter(f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName));
+
+      const getExportBaseName = (rawName) => String(rawName || '')
+        .replace(/\.(xlsx|kmz|kml|wpml)$/i, '')
+        .trim();
+
+      const firstFlight = scopedFlights[0];
+      const exportDocName = firstFlight
+        ? getFlightDisplayName(firstFlight)
+        : `${formatFlightTimestamp('', scopedRoutes[0] ? scopedRoutes[0].name : '')}_${AREA_EN_MAP[state.filters.area || (scopedRoutes[0] ? scopedRoutes[0].area : '')] || 'Route'}`;
+
+      const lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<kml xmlns="http://www.opengis.net/kml/2.2">',
+        '  <Document>',
+        `    <name>${escapeXml(exportDocName)}</name>`
+      ];
+
+      for (const f of scopedFlights) {
+        const baseName = getFlightDisplayName(f);
+        (f.sweepPolygons || []).forEach((poly, i) => {
+          const coords = poly.map(c => `${c.lon},${c.lat},0`).join(' ');
+          lines.push(`    <Placemark><name>${escapeXml(baseName)}_停止後走査_${i + 1}</name><Style><LineStyle><color>e615ccfa</color><width>2</width></LineStyle><PolyStyle><color>4715ccfa</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+        });
+        (f.pauseEntries || []).forEach((entry, i) => {
+          const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
+          lines.push(`    <Placemark><name>${escapeXml(baseName)}_停止時視野_${i + 1}</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+        });
+      }
+
+      for (const r of scopedRoutes) {
+        if (!r.coords || r.coords.length === 0) continue;
+        const coords = r.coords.map(c => `${c.lon},${c.lat},${c.aslStr || c.alt || 0}`).join(' ');
+        lines.push(`    <Placemark><name>${escapeXml(getExportBaseName(r.name))}</name><Style><LineStyle><color>ffffb703</color><width>3</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${coords}</coordinates></LineString></Placemark>`);
+      }
+
+      lines.push('  </Document>', '</kml>');
+      const blob = new Blob([lines.join('\n')], { type: 'application/vnd.google-earth.kml+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${exportDocName}.kml`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function openClassifyModal() {
+      const modal = document.getElementById('classifyModal');
+      const body = document.getElementById('classifyModalBody');
+      const getAreaOrder = name => {
+        const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
+        return idx === -1 ? AREA_NAMES.length : idx;
+      };
+      const sortedRoutes = Array.from(new Set(state.routeOverlays.map(r => r.name))).sort((a, b) => {
+        const diff = getAreaOrder(a) - getAreaOrder(b);
+        if (diff !== 0) return diff;
+        return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
+      });
+      const options = [...sortedRoutes, 'その他'];
+      body.innerHTML = '';
+      if (state.flights.length === 0) {
+        body.innerHTML = '<p class="text-xs text-slate-400">フライトログが読み込まれていません。</p>';
+      } else {
+        for (const f of state.flights) {
+          const cls = classifyFlight(f);
+          const displayName = getFlightDisplayName(f);
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 bg-slate-800/70 border border-slate-700 rounded-xl p-3';
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
+            </div>
+            <select class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-xs text-slate-100">
+              ${options.map(opt => `<option value="${escapeXml(opt)}" ${cls.label === opt ? 'selected' : ''}>${escapeXml(opt)}</option>`).join('')}
+            </select>
+          `;
+          row.querySelector('select').addEventListener('change', e => {
+            state.manualOverrides.set(f.id, e.target.value);
+            renderAll();
+          });
+          body.appendChild(row);
+        }
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function bindEvents() {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); dropZone.classList.add('border-blue-500'); });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); dropZone.classList.remove('border-blue-500'); });
+      });
+      dropZone.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
+      window.addEventListener('dragover', e => e.preventDefault());
+      window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
+      fileInput.addEventListener('change', e => { if (e.target.files?.length) handleFiles(e.target.files); fileInput.value = ''; });
+
+      document.querySelectorAll('.area-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const area = btn.dataset.area;
+          state.filters.area = state.filters.area === area ? '' : area;
+          state.filters.routeName = '';
+          document.querySelectorAll('.area-btn').forEach(b => {
+            const active = b.dataset.area === state.filters.area;
+            b.className = `area-btn py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${active ? 'border-blue-500 bg-blue-600 text-white' : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'}`;
+          });
+          renderAll();
+          fitAll();
+        });
+      });
+
+      document.getElementById('filterRouteSelect')?.addEventListener('change', e => {
+        state.filters.routeName = e.target.value;
+        renderAll();
+        fitAll();
+      });
+
+      document.getElementById('exportMergedKmlBtn')?.addEventListener('click', exportMergedKml);
+      document.getElementById('openClassifyModalBtn')?.addEventListener('click', openClassifyModal);
+      document.getElementById('closeClassifyModalBtn')?.addEventListener('click', () => document.getElementById('classifyModal').classList.add('hidden'));
+
+      document.querySelectorAll('.basemap-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.basemap;
+          if (!BASEMAP_STYLES[key]) return;
+          state.basemap = key;
+          document.querySelectorAll('.basemap-btn').forEach(b => {
+            b.className = `basemap-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${b === btn ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:text-white hover:bg-slate-800/80'}`;
+          });
+          map?.setStyle(BASEMAP_STYLES[key]);
+        });
+      });
+
+      document.getElementById('btn3D')?.addEventListener('click', () => {
+        state.is3D = true;
+        document.getElementById('btn3D').className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white';
+        document.getElementById('btn2D').className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80';
+        map?.easeTo({ pitch: 55, duration: 400 });
+      });
+
+      document.getElementById('btn2D')?.addEventListener('click', () => {
+        state.is3D = false;
+        document.getElementById('btn2D').className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white';
+        document.getElementById('btn3D').className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80';
+        map?.easeTo({ pitch: 0, bearing: 0, duration: 400 });
+      });
+
+      document.getElementById('btnFit')?.addEventListener('click', fitAll);
+    }
+
+    function pointInPolygon(x, y, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, yi = pts[i].y;
+        const xj = pts[j].x, yj = pts[j].y;
+        const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function initMap() {
+      map = new maplibregl.Map({
+        container: 'map',
+        style: BASEMAP_STYLES.esri,
+        center: [141.3545, 43.0618],
+        zoom: 12,
+        pitch: 0,
+        bearing: 0,
+        maxPitch: 85
+      });
+      map.on('mousemove', e => {
+        const polys = window.__hitPolygons || [];
+        let hit = null;
+        for (let i = polys.length - 1; i >= 0; i--) {
+          if (pointInPolygon(e.point.x, e.point.y, polys[i].pts)) {
+            hit = polys[i];
+            break;
+          }
+        }
+        if (hit) {
+          wpTooltip.textContent = hit.label;
+          wpTooltip.style.left = `${Math.min(window.innerWidth - 200, e.originalEvent.clientX + 12)}px`;
+          wpTooltip.style.top = `${Math.max(10, e.originalEvent.clientY - 28)}px`;
+          wpTooltip.classList.remove('hidden');
+        } else {
+          wpTooltip.classList.add('hidden');
+        }
+      });
+      map.on('mouseout', () => wpTooltip.classList.add('hidden'));
+      map.on('render', drawOverlay);
+      map.on('move', () => { wpTooltip.classList.add('hidden'); drawOverlay(); });
+      map.on('resize', drawOverlay);
+      map.on('load', () => { map.resize(); drawOverlay(); });
+    }
+
+    bindEvents();
+    initMap();
+    renderAll();
+  </script>
+</body>
+</html>
