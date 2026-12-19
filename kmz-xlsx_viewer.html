@@ -82,14 +82,6 @@
           <p class="text-xs font-semibold text-slate-200 text-center">XLSX / KMZ をここにドロップ</p>
           <p class="text-[11px] text-slate-400 mt-0.5 text-center">またはクリックして選択（複数可）</p>
         </label>
-        <button id="openClassifyModalBtn" type="button"
-          class="w-10 flex-shrink-0 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-          title="ルート判別" aria-label="ルート判別">
-          <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-        </button>
       </div>
       <div id="statusMsg" class="hidden mt-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-200 whitespace-pre-wrap max-h-28 overflow-y-auto custom-scrollbar"></div>
     </div>
@@ -242,8 +234,58 @@
     </div>
   </div>
 
+  <!-- Flight Detail Modal (Wind Speed, Camera Pitch, Camera Yaw) -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+        <h2 id="detailModalTitle" class="text-sm font-bold text-white">フライト詳細</h2>
+        <button id="closeDetailModalBtn" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors" aria-label="閉じる" title="閉じる">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="p-3 space-y-2.5">
+        <!-- Wind Speed Graph -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-xs font-bold text-cyan-300">風速 (m/s)</h3>
+            <span id="windSummary" class="text-[10px] text-slate-300 font-semibold"></span>
+          </div>
+          <div class="relative h-32 w-full">
+            <canvas id="windChartCanvas" class="w-full h-full block"></canvas>
+            <p id="windChartEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-500">風速データなし</p>
+          </div>
+        </div>
+        <!-- Camera Pitch Graph -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-xs font-bold text-amber-300">カメラ ピッチ (°)</h3>
+            <span id="pitchSummary" class="text-[10px] text-slate-300 font-semibold"></span>
+          </div>
+          <div class="relative h-32 w-full">
+            <canvas id="pitchChartCanvas" class="w-full h-full block"></canvas>
+            <p id="pitchChartEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-500">ピッチデータなし</p>
+          </div>
+        </div>
+        <!-- Camera Yaw Graph -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-xs font-bold text-emerald-300">カメラ ヨー (°)</h3>
+            <span id="yawSummary" class="text-[10px] text-slate-300 font-semibold"></span>
+          </div>
+          <div class="relative h-32 w-full">
+            <canvas id="yawChartCanvas" class="w-full h-full block"></canvas>
+            <p id="yawChartEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-500">ヨーデータなし</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const AREA_NAMES = ['滝西', '滝下', '札久留', '白鳥'];
+    const AREA_NAMES = ['滝下', '札久留', '白鳥', '滝西'];
     const AREA_EN_MAP = {
       '滝西': 'Eagle',
       '滝下': 'Kite',
@@ -316,7 +358,7 @@
       basemap: 'esri',
       is3D: false,
       filters: {
-        area: '',
+        areas: new Set(AREA_NAMES),
         routeName: ''
       }
     };
@@ -377,16 +419,6 @@
       return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
     }
 
-    function getFlightDisplayName(flight) {
-      if (!flight) return 'Route';
-      const cls = classifyFlight(flight);
-      const area = cls.area || flight.area || detectAreaFromText(flight.name);
-      const areaEn = AREA_EN_MAP[area] || (area || 'Route');
-      const firstTime = flight.points && flight.points[0] ? flight.points[0].timeStr : '';
-      const ts = formatFlightTimestamp(firstTime, flight.name);
-      return `${ts}_${areaEn}`;
-    }
-
     function haversineMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const toRad = d => (d * Math.PI) / 180;
@@ -398,20 +430,101 @@
       return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function destinationLatLon(lat, lon, bearingDeg, distM) {
-      const R = 6378137;
-      const brng = (bearingDeg * Math.PI) / 180;
-      const lat1 = (lat * Math.PI) / 180;
-      const lon1 = (lon * Math.PI) / 180;
-      const lat2 = Math.asin(
-        Math.sin(lat1) * Math.cos(distM / R) +
-        Math.cos(lat1) * Math.sin(distM / R) * Math.cos(brng)
-      );
-      const lon2 = lon1 + Math.atan2(
-        Math.sin(brng) * Math.sin(distM / R) * Math.cos(lat1),
-        Math.cos(distM / R) - Math.sin(lat1) * Math.sin(lat2)
-      );
-      return { lat: (lat2 * 180) / Math.PI, lon: (lon2 * 180) / Math.PI };
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    }
+
+    function angleDiffDeg(a, b) {
+      const d = Math.abs(a - b) % 360;
+      return d > 180 ? 360 - d : d;
+    }
+
+    function pointToSegmentMeters(lat, lon, lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const refLat = toRad(lat);
+      const x = toRad(lon - lon1) * Math.cos(refLat) * R;
+      const y = toRad(lat - lat1) * R;
+      const dx = toRad(lon2 - lon1) * Math.cos(refLat) * R;
+      const dy = toRad(lat2 - lat1) * R;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.hypot(x, y);
+      let t = (x * dx + y * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(x - t * dx, y - t * dy);
+    }
+
+    function detectPortAreaByCoords(flight) {
+      if (!flight || !flight.points || flight.points.length === 0) return '';
+      const fStart = flight.points[0];
+      const fEnd = flight.points[flight.points.length - 1];
+      let bestArea = '';
+      let minDist = Infinity;
+
+      for (const r of state.routeOverlays) {
+        if (!r.coords || r.coords.length === 0) continue;
+        const area = r.area || detectAreaFromText(r.name);
+        if (!area) continue;
+        const rStart = r.coords[0];
+        const rEnd = r.coords[r.coords.length - 1];
+        const d = Math.min(
+          haversineMeters(fStart.lat, fStart.lon, rStart.lat, rStart.lon),
+          haversineMeters(fStart.lat, fStart.lon, rEnd.lat, rEnd.lon),
+          haversineMeters(fEnd.lat, fEnd.lon, rStart.lat, rStart.lon),
+          haversineMeters(fEnd.lat, fEnd.lon, rEnd.lat, rEnd.lon)
+        );
+        if (d < minDist) {
+          minDist = d;
+          bestArea = area;
+        }
+      }
+      return bestArea;
+    }
+
+    function getFlightDisplayName(flight) {
+      if (!flight) return AREA_EN_MAP[AREA_NAMES[0]];
+      const area =
+        detectPortAreaByCoords(flight) ||
+        classifyFlight(flight).area ||
+        AREA_NAMES[0];
+      const areaEn = AREA_EN_MAP[area] || AREA_EN_MAP[AREA_NAMES[0]];
+      const firstTime = flight.points && flight.points[0] ? flight.points[0].timeStr : '';
+      const ts = formatFlightTimestamp(firstTime, flight.name);
+      return `${ts}_${areaEn}`;
+    }
+
+    function getFlightDurationText(flight) {
+      const allPts = (flight && flight.points) || [];
+      if (allPts.length < 2) return '';
+      let startIdx = allPts.findIndex(p => p.status && p.status.includes('自動離陸'));
+      let endIdx = -1;
+      if (startIdx !== -1) {
+        for (let i = startIdx + 1; i < allPts.length; i++) {
+          if (allPts[i].status && allPts[i].status.includes('スタンバイ')) {
+            endIdx = i;
+            break;
+          }
+        }
+      } else {
+        startIdx = 0;
+      }
+      const parseTimeMs = (s) => {
+        if (!s) return NaN;
+        const m = String(s).match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+        if (!m) return NaN;
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])).getTime();
+      };
+      const tStart = parseTimeMs(allPts[startIdx]?.timeStr);
+      const tEnd = parseTimeMs(allPts[endIdx !== -1 ? endIdx : allPts.length - 1]?.timeStr);
+      if (!Number.isFinite(tStart) || !Number.isFinite(tEnd) || tEnd <= tStart) return '';
+      const totalSec = Math.round((tEnd - tStart) / 1000);
+      const mins = Math.round(totalSec / 60);
+      return `${mins}分`;
     }
 
     function buildConvexHull(points) {
@@ -432,6 +545,25 @@
       upper.pop();
       lower.pop();
       return lower.concat(upper);
+    }
+
+    function destinationLatLon(lat, lon, bearingDegVal, distMeters) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const toDeg = r => (r * 180) / Math.PI;
+      const brng = toRad(bearingDegVal);
+      const lat1 = toRad(lat);
+      const lon1 = toRad(lon);
+      const dr = distMeters / R;
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(dr) +
+        Math.cos(lat1) * Math.sin(dr) * Math.cos(brng)
+      );
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brng) * Math.sin(dr) * Math.cos(lat1),
+        Math.cos(dr) - Math.sin(lat1) * Math.sin(lat2)
+      );
+      return { lat: toDeg(lat2), lon: toDeg(lon2) };
     }
 
     function projectDirectionalFootprint(pt) {
@@ -475,13 +607,24 @@
     function classifyFlight(flight) {
       if (state.manualOverrides.has(flight.id)) {
         const label = state.manualOverrides.get(flight.id);
-        return { label, area: detectAreaFromText(label) || flight.area || '', reason: '手動' };
+        return { label, area: detectAreaFromText(label) || detectPortAreaByCoords(flight) || flight.area || '', reason: '手動' };
       }
       if (state.routeOverlays.length > 0 && flight.points.length >= 2) {
         const fStart = flight.points[0];
         const fEnd = flight.points[flight.points.length - 1];
+        let fInitBearing = null;
+        for (let i = 1; i < flight.points.length; i++) {
+          const dist = haversineMeters(fStart.lat, fStart.lon, flight.points[i].lat, flight.points[i].lon);
+          if (dist >= 50) {
+            fInitBearing = bearingDeg(fStart.lat, fStart.lon, flight.points[i].lat, flight.points[i].lon);
+            break;
+          }
+        }
+
         let bestRoute = null;
         let bestScore = -1;
+        let nearestRoute = null;
+        let nearestDist = Infinity;
 
         for (const r of state.routeOverlays) {
           if (!r.coords || r.coords.length < 2) continue;
@@ -492,34 +635,69 @@
           const dEnd = haversineMeters(fEnd.lat, fEnd.lon, rEnd.lat, rEnd.lon);
           const dRevStart = haversineMeters(fStart.lat, fStart.lon, rEnd.lat, rEnd.lon);
           const dRevEnd = haversineMeters(fEnd.lat, fEnd.lon, rStart.lat, rStart.lon);
+          const minEndpointDist = Math.min(dStart, dEnd, dRevStart, dRevEnd);
+          if (minEndpointDist < nearestDist) {
+            nearestDist = minEndpointDist;
+            nearestRoute = r;
+          }
 
-          const endpointMatch = (dStart <= 250 && dEnd <= 250) || (dRevStart <= 250 && dRevEnd <= 250);
           let score = 0;
-          if (endpointMatch) score += 70;
-          else if (Math.min(dStart, dEnd) <= 250) score += 25;
 
+          // 1. 軌跡一致率（線分への最短距離 80m以内）: 最大45点
           const sampleStep = Math.max(1, Math.floor(flight.points.length / 40));
-          let hits = 0;
+          let segHits = 0;
           let total = 0;
           for (let i = 0; i < flight.points.length; i += sampleStep) {
             const pt = flight.points[i];
             total++;
-            const near = r.coords.some(rc => haversineMeters(pt.lat, pt.lon, rc.lat, rc.lon) <= 150);
-            if (near) hits++;
+            let minSeg = Infinity;
+            for (let j = 0; j < r.coords.length - 1; j++) {
+              const c1 = r.coords[j];
+              const c2 = r.coords[j + 1];
+              const d = pointToSegmentMeters(pt.lat, pt.lon, c1.lat, c1.lon, c2.lat, c2.lon);
+              if (d < minSeg) minSeg = d;
+            }
+            if (minSeg <= 80) segHits++;
           }
-          score += (total > 0 ? hits / total : 0) * 30;
-          if (flight.area && r.area && flight.area === r.area) score += 10;
+          score += (total > 0 ? segHits / total : 0) * 45;
+
+          // 2. カバレッジ（KMZ各WP付近 100m以内の通過率）: 最大25点
+          let wpHits = 0;
+          for (const rc of r.coords) {
+            const hit = flight.points.some(pt => haversineMeters(pt.lat, pt.lon, rc.lat, rc.lon) <= 100);
+            if (hit) wpHits++;
+          }
+          score += (r.coords.length > 0 ? wpHits / r.coords.length : 0) * 25;
+
+          // 3. 出発時の進行方向（初期方位角）の一致: 最大20点
+          if (fInitBearing !== null) {
+            const rFwdBearing = bearingDeg(r.coords[0].lat, r.coords[0].lon, r.coords[1].lat, r.coords[1].lon);
+            const rRevBearing = bearingDeg(r.coords[r.coords.length - 1].lat, r.coords[r.coords.length - 1].lon, r.coords[r.coords.length - 2].lat, r.coords[r.coords.length - 2].lon);
+            const diff = Math.min(angleDiffDeg(fInitBearing, rFwdBearing), angleDiffDeg(fInitBearing, rRevBearing));
+            if (diff <= 30) score += 20;
+            else if (diff <= 60) score += 10;
+          }
+
+          // 4. 始点・終点の近接（250m以内）: 最大10点
+          if ((dStart <= 250 && dEnd <= 250) || (dRevStart <= 250 && dRevEnd <= 250)) score += 10;
+          else if (minEndpointDist <= 250) score += 5;
 
           if (score > bestScore) {
             bestScore = score;
             bestRoute = r;
           }
         }
-        if (bestRoute && bestScore >= 55) {
-          return { label: bestRoute.name, area: bestRoute.area || flight.area || '', reason: '自動' };
+
+        const chosen = bestRoute || nearestRoute;
+        if (chosen) {
+          return {
+            label: chosen.name,
+            area: chosen.area || detectAreaFromText(chosen.name) || flight.area || '',
+            reason: '自動'
+          };
         }
       }
-      return { label: 'その他', area: flight.area || '', reason: '自動' };
+      return { label: 'その他', area: detectPortAreaByCoords(flight) || flight.area || '', reason: '自動' };
     }
 
     function getElementsByLocalName(root, localName) {
@@ -616,43 +794,90 @@
         const candidates = [waylinesXml, templateXml, fallbackXml].filter(Boolean);
         for (const xml of candidates) {
           try {
-            coords = parseWpmlCoords(xml);
-            if (coords.length > 0) break;
-          } catch (_) {}
+            const parsed = parseWpmlCoords(xml);
+            if (parsed.length > 0) {
+              coords = parsed;
+              break;
+            }
+          } catch (e) {
+            console.warn('WPML parse fallback:', e);
+          }
         }
       }
-      if (coords.length === 0) throw new Error('有効な座標が見つかりませんでした');
-      const name = file.name.replace(/\.(kmz|kml|wpml)$/i, '');
+      if (coords.length === 0) throw new Error('有効な座標データが見つかりませんでした');
+      const baseName = file.name.replace(/\.(kmz|kml)$/i, '').trim();
       return {
         id: 'kmz_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-        name,
-        area: detectAreaFromText(name),
+        name: baseName,
+        area: detectAreaFromText(baseName),
         visible: true,
         coords
       };
     }
 
-    function extractFlightHubFields(rowValues) {
-      let lat = null, lon = null, alt = 0, yaw = null, pitch = null, status = '', timeStr = '';
+    function extractFlightHubFields(rowValues, windColIdx = -1, colMap = {}) {
+      let lat = null, lon = null, alt = 0, yaw = null, pitch = null, gimbalYaw = null, gimbalPitch = null, windSpeed = null, status = '', timeStr = '';
+      const readNum = (idx) => {
+        if (idx === undefined || idx < 0 || rowValues[idx] == null) return null;
+        const m = String(rowValues[idx]).match(/([+-]?\d+(?:\.\d+)?)/);
+        return m ? Number(m[1]) : null;
+      };
+      const parseAttitudeCell = (cellVal) => {
+        if (cellVal == null) return { pitch: null, yaw: null };
+        const s = String(cellVal);
+        const pm = s.match(/pitch\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+        const ym = s.match(/yaw\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+        return {
+          pitch: pm ? Number(pm[1]) : null,
+          yaw: ym ? Number(ym[1]) : null
+        };
+      };
+
+      if (windColIdx >= 0) windSpeed = readNum(windColIdx);
+      if (colMap.aircraftAttitude >= 0) {
+        const att = parseAttitudeCell(rowValues[colMap.aircraftAttitude]);
+        if (att.yaw !== null) yaw = att.yaw;
+      }
+      if (colMap.gimbalPitch >= 0) gimbalPitch = readNum(colMap.gimbalPitch);
+      if (colMap.gimbalYaw >= 0) gimbalYaw = readNum(colMap.gimbalYaw);
+      if (colMap.aircraftYaw >= 0 && yaw === null) yaw = readNum(colMap.aircraftYaw);
+      if (colMap.pitch >= 0) pitch = readNum(colMap.pitch);
+
       for (const raw of rowValues) {
         if (raw == null) continue;
         const s = String(raw);
         const latM = s.match(/緯度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
         const lonM = s.match(/経度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
         const altM = s.match(/高度\s*([+-]?\d+(?:\.\d+)?)/);
-        const yawM = s.match(/yaw[：:]\s*([+-]?\d+(?:\.\d+)?)/i);
-        const pitchM = s.match(/pitch[：:]\s*([+-]?\d+(?:\.\d+)?)/i);
+        const windM = s.match(/(?:リアルタイム風速|風速|wind\s*speed|wind)[：:\s]*([+-]?\d+(?:\.\d+)?)/i);
         if (latM) lat = Number(latM[1]);
         if (lonM) lon = Number(lonM[1]);
         if (altM) alt = Number(altM[1]);
-        if (yawM) yaw = Number(yawM[1]);
-        if (pitchM) pitch = Number(pitchM[1]);
-        if (/停止|hover|pause|brake/i.test(s) && !status) status = s.trim();
+        if (windM && windSpeed === null) windSpeed = Number(windM[1]);
+        if (/自動離陸|スタンバイ|停止|hover|pause|brake/i.test(s) && !status) status = s.trim();
         if (!timeStr && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(s.trim())) {
           timeStr = s.trim();
         }
       }
-      return { lat, lon, alt, yaw, pitch, status, timeStr };
+      let relYaw = null;
+      if (gimbalYaw !== null && yaw !== null) {
+        relYaw = ((gimbalYaw - yaw + 540) % 360) - 180;
+      }
+      const rawPitch = gimbalPitch !== null ? gimbalPitch : pitch;
+      const cleanPitch = Number.isFinite(rawPitch) ? Math.min(0, Math.max(-100, rawPitch)) : null;
+      return {
+        lat,
+        lon,
+        alt,
+        yaw: gimbalYaw !== null ? gimbalYaw : yaw,
+        aircraftYaw: yaw,
+        gimbalYaw,
+        relYaw,
+        pitch: cleanPitch,
+        windSpeed,
+        status,
+        timeStr
+      };
     }
 
     async function parseXlsxFile(file) {
@@ -663,23 +888,100 @@
       if (!flightSheet) throw new Error('シートが見つかりませんでした');
 
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[flightSheet], { header: 1, raw: false });
+      const gimbalSheet = sheetNames.find(n => /ジンバル|gimbal/i.test(n));
+      let gimbalRows = [];
+      let gimbalColMap = { time: -1, attitude: -1 };
+      if (gimbalSheet && wb.Sheets[gimbalSheet]) {
+        gimbalRows = XLSX.utils.sheet_to_json(wb.Sheets[gimbalSheet], { header: 1, raw: false });
+        for (let i = 0; i < Math.min(gimbalRows.length, 10); i++) {
+          const r = gimbalRows[i];
+          if (!Array.isArray(r)) continue;
+          r.forEach((cell, idx) => {
+            if (cell == null) return;
+            const t = String(cell).trim();
+            if (gimbalColMap.time === -1 && /時間|time/i.test(t)) gimbalColMap.time = idx;
+            if (gimbalColMap.attitude === -1 && /ジンバル姿勢|gimbal\s*attitude/i.test(t)) gimbalColMap.attitude = idx;
+          });
+        }
+      }
+      const gimbalByTime = new Map();
+      gimbalRows.forEach((row) => {
+        if (!Array.isArray(row) || row.length === 0) return;
+        let tKey = '';
+        if (gimbalColMap.time >= 0 && row[gimbalColMap.time] != null) {
+          const tm = String(row[gimbalColMap.time]).match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/);
+          if (tm) tKey = tm[1];
+        }
+        let gPitch = null, gYaw = null;
+        if (gimbalColMap.attitude >= 0 && row[gimbalColMap.attitude] != null) {
+          const s = String(row[gimbalColMap.attitude]);
+          const pm = s.match(/pitch\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+          const ym = s.match(/yaw\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+          if (pm) gPitch = Number(pm[1]);
+          if (ym) gYaw = Number(ym[1]);
+        } else {
+          for (const raw of row) {
+            if (raw == null) continue;
+            const s = String(raw);
+            if (!tKey) {
+              const tm = s.match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/);
+              if (tm) tKey = tm[1];
+            }
+            if (gPitch === null) {
+              const pm = s.match(/pitch\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+              if (pm) gPitch = Number(pm[1]);
+            }
+            if (gYaw === null) {
+              const ym = s.match(/yaw\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+              if (ym) gYaw = Number(ym[1]);
+            }
+          }
+        }
+        if (tKey && (gPitch !== null || gYaw !== null)) {
+          gimbalByTime.set(tKey, { pitch: gPitch, yaw: gYaw });
+        }
+      });
+      let windColIdx = -1;
+      const colMap = { aircraftAttitude: -1, gimbalPitch: -1, gimbalYaw: -1, aircraftYaw: -1, pitch: -1 };
+      for (let i = 0; i < Math.min(rows.length, 10); i++) {
+        const r = rows[i];
+        if (!Array.isArray(r)) continue;
+        r.forEach((cell, idx) => {
+          if (cell == null) return;
+          const t = String(cell).trim();
+          if (windColIdx === -1 && /リアルタイム風速|風速|wind\s*speed/i.test(t)) windColIdx = idx;
+          if (colMap.aircraftAttitude === -1 && /機体の姿勢|aircraft\s*attitude/i.test(t)) colMap.aircraftAttitude = idx;
+        });
+      }
+
       const points = [];
       const pauseEntries = [];
       let inPause = false;
 
       rows.forEach((row) => {
         if (!Array.isArray(row) || row.length === 0) return;
-        const f = extractFlightHubFields(row);
+        const f = extractFlightHubFields(row, windColIdx, colMap);
         if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon)) return;
         if (f.lat === 0 && f.lon === 0) return;
         if (Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return;
+
+        const tMatch = f.timeStr ? f.timeStr.match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/) : null;
+        const gData = tMatch ? gimbalByTime.get(tMatch[1]) : null;
+        const finalPitch = (gData && Number.isFinite(gData.pitch)) ? Math.min(0, Math.max(-100, gData.pitch)) : f.pitch;
+        const finalGimbalYaw = (gData && Number.isFinite(gData.yaw)) ? gData.yaw : f.gimbalYaw;
+        let finalRelYaw = f.relYaw;
+        if (finalGimbalYaw !== null && f.aircraftYaw !== null) {
+          finalRelYaw = ((finalGimbalYaw - f.aircraftYaw + 540) % 360) - 180;
+        }
 
         const pt = {
           lat: f.lat,
           lon: f.lon,
           alt: Number.isFinite(f.alt) ? f.alt : 0,
-          yaw: f.yaw,
-          pitch: f.pitch,
+          yaw: finalGimbalYaw !== null ? finalGimbalYaw : f.yaw,
+          relYaw: finalRelYaw,
+          pitch: finalPitch,
+          windSpeed: f.windSpeed,
           status: f.status,
           timeStr: f.timeStr
         };
@@ -703,6 +1005,7 @@
         name: file.name,
         area: detectAreaFromText(file.name),
         visible: true,
+        showTrack: false,
         points,
         pauseEntries,
         sweepPolygons
@@ -741,19 +1044,33 @@
     }
 
     function getAreaScopedRoutes() {
-      if (!state.filters.area) return state.routeOverlays;
-      if (state.filters.area === 'その他') {
-        return state.routeOverlays.filter(r => !AREA_NAMES.includes(r.area));
-      }
-      return state.routeOverlays.filter(r => r.area === state.filters.area);
+      if (state.filters.areas.size === 0) return [];
+      return state.routeOverlays.filter(r => !r.area || state.filters.areas.has(r.area));
     }
 
     function getAreaScopedFlights() {
-      if (!state.filters.area) return state.flights;
-      if (state.filters.area === 'その他') {
-        return state.flights.filter(f => !AREA_NAMES.includes(classifyFlight(f).area || f.area));
+      if (state.filters.areas.size === 0) return [];
+      return state.flights.filter(f => {
+        const area = detectPortAreaByCoords(f) || classifyFlight(f).area || f.area;
+        return !area || state.filters.areas.has(area);
+      });
+    }
+
+    function getSortedRouteOptions() {
+      const getAreaOrder = name => {
+        const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
+        return idx === -1 ? AREA_NAMES.length : idx;
+      };
+      const names = new Set(state.routeOverlays.map(r => r.name));
+      for (const val of state.manualOverrides.values()) {
+        if (val && val !== 'その他') names.add(val);
       }
-      return state.flights.filter(f => (classifyFlight(f).area || f.area) === state.filters.area);
+      const sorted = Array.from(names).sort((a, b) => {
+        const diff = getAreaOrder(a) - getAreaOrder(b);
+        if (diff !== 0) return diff;
+        return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
+      });
+      return [...sorted, 'その他'];
     }
 
     function renderAll() {
@@ -768,10 +1085,9 @@
           const cls = classifyFlight(f);
           if (cls.label && cls.label !== '未設定' && cls.label !== 'その他') names.add(cls.label);
         }
-        const selectOrder = ['滝下', '札久留', '白鳥', '滝西'];
         const getAreaOrder = name => {
-          const idx = selectOrder.indexOf(detectAreaFromText(name));
-          return idx === -1 ? selectOrder.length : idx;
+          const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
+          return idx === -1 ? AREA_NAMES.length : idx;
         };
         const sortedNames = Array.from(names).sort((a, b) => {
           const orderDiff = getAreaOrder(a) - getAreaOrder(b);
@@ -793,6 +1109,7 @@
       const visibleFlights = scopedFlights.filter(f => !state.filters.routeName || classifyFlight(f).label === state.filters.routeName);
       const visibleRouteMap = new Map(visibleRoutes.map(r => [r.id, r]));
       const visibleFlightMap = new Map(visibleFlights.map(f => [f.id, f]));
+      const routeOptions = getSortedRouteOptions();
 
       const emptyEl = document.getElementById('emptyState');
       const itemsContainer = document.getElementById('itemsContainer');
@@ -848,35 +1165,62 @@
           if (!f) continue;
           const cls = classifyFlight(f);
           const displayName = getFlightDisplayName(f);
+          const durationText = getFlightDurationText(f);
+          const isOtherSelected = cls.label === 'その他';
+          const isCustom = !state.routeOverlays.some(r => r.name === cls.label) && cls.label !== 'その他';
           const card = document.createElement('div');
-          card.className = 'item-card rounded-xl border border-slate-700/80 bg-slate-800/60 p-2.5 flex items-center justify-between gap-2';
+          card.className = 'item-card rounded-xl border border-slate-700/80 bg-slate-800/60 p-2.5 space-y-1.5';
           card.innerHTML = `
-            <div class="min-w-0 flex-1">
-              <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
-              <p class="text-[10px] text-amber-300 truncate">${escapeXml(cls.label)}</p>
-            </div>
-            <div class="flex items-center gap-1 flex-shrink-0">
-              <button type="button" class="vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${f.visible ? '非表示にする' : '表示する'}">
-                ${f.visible ? `
-                  <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                    <circle cx="12" cy="12" r="3"/>
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1 flex items-center gap-1.5">
+                <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
+                ${durationText ? `<span class="text-[10px] font-semibold text-slate-300 bg-slate-900/90 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0" title="飛行時間">${durationText}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1 flex-shrink-0">
+                <button type="button" class="track-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 ${f.showTrack ? 'text-amber-400 border-amber-500/70' : 'text-slate-500'} flex items-center justify-center transition-colors" title="${f.showTrack ? '軌跡を非表示' : '軌跡を表示'}">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 17 9 11 13 15 21 7"/>
+                    <polyline points="14 7 21 7 21 14"/>
                   </svg>
-                ` : `
-                  <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                    <line x1="1" y1="1" x2="23" y2="23"/>
+                </button>
+                <button type="button" class="detail-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-colors" title="グラフ（風速・カメラ）">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"/>
+                    <line x1="12" y1="20" x2="12" y2="4"/>
+                    <line x1="6" y1="20" x2="6" y2="14"/>
                   </svg>
-                `}
-              </button>
-              <button type="button" class="del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="このXLSXをクリア">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="3 6 5 6 21 6"/>
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                </svg>
-              </button>
+                </button>
+                <button type="button" class="vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${f.visible ? '非表示にする' : '表示する'}">
+                  ${f.visible ? `
+                    <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  ` : `
+                    <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                      <line x1="1" y1="1" x2="23" y2="23"/>
+                    </svg>
+                  `}
+                </button>
+                <button type="button" class="del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="このXLSXをクリア">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </div>
             </div>
+            <select class="route-override-select w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-300 focus:outline-none focus:border-blue-500">
+              ${routeOptions.map(opt => `<option value="${escapeXml(opt)}" ${cls.label === opt ? 'selected' : ''}>${escapeXml(opt)}</option>`).join('')}
+            </select>
+            ${(isOtherSelected || isCustom) ? `
+              <input type="text" class="custom-route-input w-full bg-slate-950 border border-slate-600 rounded-lg px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                placeholder="ルート名を手入力" value="${isCustom ? escapeXml(cls.label) : ''}" />
+            ` : ''}
           `;
+          card.querySelector('.track-btn').addEventListener('click', () => { f.showTrack = !f.showTrack; renderAll(); });
+          card.querySelector('.detail-btn').addEventListener('click', () => openDetailModal(f));
           card.querySelector('.vis-btn').addEventListener('click', () => { f.visible = !f.visible; renderAll(); });
           card.querySelector('.del-btn').addEventListener('click', () => {
             state.flights = state.flights.filter(x => x.id !== f.id);
@@ -884,6 +1228,20 @@
             state.manualOverrides.delete(f.id);
             renderAll();
           });
+          card.querySelector('.route-override-select').addEventListener('change', e => {
+            state.manualOverrides.set(f.id, e.target.value);
+            renderAll();
+          });
+          const customInput = card.querySelector('.custom-route-input');
+          if (customInput) {
+            const commit = () => {
+              const v = customInput.value.trim();
+              state.manualOverrides.set(f.id, v || 'その他');
+              renderAll();
+            };
+            customInput.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+            customInput.addEventListener('blur', commit);
+          }
           itemsContainer.appendChild(card);
         }
       }
@@ -936,6 +1294,20 @@
       // Ground layer: post-pause sweep (yellow) and pause FOV (orange)
       for (const f of scopedFlights) {
         const displayName = getFlightDisplayName(f);
+        if (f.showTrack && f.points && f.points.length >= 2) {
+          ctx.save();
+          ctx.beginPath();
+          f.points.forEach((p, idx) => {
+            const sp = projectLngLatAlt(p.lon, p.lat, state.is3D ? (Number(p.alt) || 0) : 0);
+            if (!sp) return;
+            if (idx === 0) ctx.moveTo(sp.x, sp.y);
+            else ctx.lineTo(sp.x, sp.y);
+          });
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
         for (const poly of f.sweepPolygons || []) {
           if (poly.length < 3) continue;
           const pts = poly.map(c => map.project([c.lon, c.lat]));
@@ -1056,7 +1428,7 @@
       const firstFlight = scopedFlights[0];
       const exportDocName = firstFlight
         ? getFlightDisplayName(firstFlight)
-        : `${formatFlightTimestamp('', scopedRoutes[0] ? scopedRoutes[0].name : '')}_${AREA_EN_MAP[state.filters.area || (scopedRoutes[0] ? scopedRoutes[0].area : '')] || 'Route'}`;
+        : `${formatFlightTimestamp('', scopedRoutes[0] ? scopedRoutes[0].name : '')}_${AREA_EN_MAP[scopedRoutes[0] ? scopedRoutes[0].area : AREA_NAMES[0]] || 'Kite'}`;
 
       const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1098,17 +1470,7 @@
     function openClassifyModal() {
       const modal = document.getElementById('classifyModal');
       const body = document.getElementById('classifyModalBody');
-      const modalOrder = ['滝下', '札久留', '白鳥', '滝西'];
-      const getAreaOrder = name => {
-        const idx = modalOrder.indexOf(detectAreaFromText(name));
-        return idx === -1 ? modalOrder.length : idx;
-      };
-      const sortedRoutes = Array.from(new Set(state.routeOverlays.map(r => r.name))).sort((a, b) => {
-        const diff = getAreaOrder(a) - getAreaOrder(b);
-        if (diff !== 0) return diff;
-        return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
-      });
-      const options = [...sortedRoutes, 'その他'];
+      const options = getSortedRouteOptions();
       body.innerHTML = '';
       if (state.flights.length === 0) {
         body.innerHTML = '<p class="text-xs text-slate-400">XLSX が読み込まれていません。</p>';
@@ -1116,24 +1478,291 @@
         for (const f of state.flights) {
           const cls = classifyFlight(f);
           const displayName = getFlightDisplayName(f);
+          const isOtherSelected = cls.label === 'その他';
+          const isCustom = !state.routeOverlays.some(r => r.name === cls.label) && cls.label !== 'その他';
           const row = document.createElement('div');
-          row.className = 'flex items-center justify-between gap-3 bg-slate-800/70 border border-slate-700 rounded-xl p-3';
+          row.className = 'flex flex-col gap-2 bg-slate-800/70 border border-slate-700 rounded-xl p-3';
           row.innerHTML = `
-            <div class="min-w-0 flex-1">
-              <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-slate-100 truncate" title="${escapeXml(f.name)}">${escapeXml(displayName)}</p>
+              </div>
+              <select class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-xs text-slate-100">
+                ${options.map(opt => `<option value="${escapeXml(opt)}" ${cls.label === opt ? 'selected' : ''}>${escapeXml(opt)}</option>`).join('')}
+              </select>
             </div>
-            <select class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-xs text-slate-100">
-              ${options.map(opt => `<option value="${escapeXml(opt)}" ${cls.label === opt ? 'selected' : ''}>${escapeXml(opt)}</option>`).join('')}
-            </select>
+            ${(isOtherSelected || isCustom) ? `
+              <input type="text" class="custom-route-input w-full bg-slate-950 border border-slate-600 rounded-lg px-2.5 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                placeholder="ルート名を手入力" value="${isCustom ? escapeXml(cls.label) : ''}" />
+            ` : ''}
           `;
           row.querySelector('select').addEventListener('change', e => {
             state.manualOverrides.set(f.id, e.target.value);
+            openClassifyModal();
             renderAll();
           });
+          const customInput = row.querySelector('.custom-route-input');
+          if (customInput) {
+            const commit = () => {
+              const v = customInput.value.trim();
+              state.manualOverrides.set(f.id, v || 'その他');
+              openClassifyModal();
+              renderAll();
+            };
+            customInput.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+            customInput.addEventListener('blur', commit);
+          }
           body.appendChild(row);
         }
       }
       modal.classList.remove('hidden');
+    }
+
+    function drawLineChart(canvas, seriesList, emptyEl, opts = {}) {
+      if (!canvas) return;
+      const hasData = seriesList.some(s => s.values.some(v => Number.isFinite(v)));
+      if (emptyEl) emptyEl.classList.toggle('hidden', hasData);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(200, Math.round(rect.width || 600));
+      const h = Math.max(100, Math.round(rect.height || 128));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+      if (!hasData) {
+        ctx.restore();
+        return;
+      }
+
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+      for (const s of seriesList) {
+        for (const v of s.values) {
+          if (Number.isFinite(v)) {
+            if (v < minVal) minVal = v;
+            if (v > maxVal) maxVal = v;
+          }
+        }
+      }
+      if (opts.minZero && minVal > 0) minVal = 0;
+      if (opts.includeZero) {
+        if (minVal > 0) minVal = 0;
+        if (maxVal < 0) maxVal = 0;
+      }
+      if (opts.fixedMin !== undefined) minVal = Math.min(minVal, opts.fixedMin);
+      if (opts.fixedMax !== undefined) maxVal = Math.max(maxVal, opts.fixedMax);
+      if (minVal === maxVal) { minVal -= 1; maxVal += 1; }
+      const padRange = (maxVal - minVal) * 0.08;
+      if (opts.fixedMin === undefined) minVal -= padRange;
+      if (opts.fixedMax === undefined) maxVal += padRange;
+      if (opts.minZero && minVal < 0) minVal = 0;
+
+      const padL = 44, padR = 14, padT = 8, padB = Array.isArray(opts.xLabels) && opts.xLabels.length > 0 ? 18 : 10;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+
+      // Grid & Y labels
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      if (Array.isArray(opts.yTicks) && opts.yTicks.length > 0) {
+        for (const val of opts.yTicks) {
+          if (val < minVal || val > maxVal) continue;
+          const y = padT + ph - ((val - minVal) / (maxVal - minVal)) * ph;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(padL + pw, y);
+          ctx.stroke();
+          ctx.fillText(val.toFixed(opts.decimals ?? 0), padL - 6, y);
+        }
+      } else {
+        const ticks = 4;
+        for (let i = 0; i <= ticks; i++) {
+          const y = padT + (ph * i) / ticks;
+          const val = maxVal - ((maxVal - minVal) * i) / ticks;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(padL + pw, y);
+          ctx.stroke();
+          ctx.fillText(val.toFixed(opts.decimals ?? 1), padL - 6, y);
+        }
+      }
+
+      // 0-degree reference line
+      if (opts.zeroLine && minVal <= 0 && maxVal >= 0) {
+        const y0 = padT + ph - ((0 - minVal) / (maxVal - minVal)) * ph;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padL, y0);
+        ctx.lineTo(padL + pw, y0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Series lines
+      for (const s of seriesList) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        let started = false;
+        const len = s.values.length;
+        for (let i = 0; i < len; i++) {
+          const v = s.values[i];
+          if (!Number.isFinite(v)) {
+            started = false;
+            continue;
+          }
+          const x = padL + (len > 1 ? (pw * i) / (len - 1) : 0);
+          const y = padT + ph - ((v - minVal) / (maxVal - minVal)) * ph;
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Optional X-axis WP markers
+      if (Array.isArray(opts.xLabels) && opts.xLabels.length > 0) {
+        ctx.save();
+        ctx.font = '9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1;
+        let lastLabelX = -999;
+        for (const item of opts.xLabels) {
+          const x = padL + (opts.totalLen > 1 ? (pw * item.index) / (opts.totalLen - 1) : 0);
+          if (x - lastLabelX < 14) continue;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + ph);
+          ctx.stroke();
+          ctx.fillText(item.label, x, padT + ph + 3);
+          lastLabelX = x;
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function openDetailModal(flight) {
+      if (!flight) return;
+      const modal = document.getElementById('detailModal');
+      const titleEl = document.getElementById('detailModalTitle');
+      const windSummaryEl = document.getElementById('windSummary');
+      const pitchSummaryEl = document.getElementById('pitchSummary');
+      const yawSummaryEl = document.getElementById('yawSummary');
+      const displayName = getFlightDisplayName(flight);
+
+      const allPts = flight.points || [];
+      let startIdx = allPts.findIndex(p => p.status && p.status.includes('自動離陸'));
+      let endIdx = -1;
+      if (startIdx !== -1) {
+        for (let i = startIdx + 1; i < allPts.length; i++) {
+          if (allPts[i].status && allPts[i].status.includes('スタンバイ')) {
+            endIdx = i;
+            break;
+          }
+        }
+      } else {
+        startIdx = 0;
+      }
+      let pts = allPts.slice(startIdx, endIdx !== -1 ? endIdx + 1 : allPts.length);
+      const hasValidInSlice = pts.some(p => Number.isFinite(p.windSpeed) || Number.isFinite(p.pitch));
+      const hasValidInAll = allPts.some(p => Number.isFinite(p.windSpeed) || Number.isFinite(p.pitch));
+      if ((pts.length < 10 && allPts.length >= 20) || (!hasValidInSlice && hasValidInAll)) {
+        pts = allPts;
+      }
+
+      const cls = classifyFlight(flight);
+      titleEl.textContent = cls.label ? `${displayName} / ${cls.label}` : displayName;
+
+      const winds = pts.map(p => (Number.isFinite(p.windSpeed) ? p.windSpeed : null));
+      const pitches = pts.map(p => (Number.isFinite(p.pitch) ? p.pitch : null));
+      const yaws = pts.map(p => (Number.isFinite(p.relYaw) ? p.relYaw : (Number.isFinite(p.yaw) ? p.yaw : null)));
+
+      const calcStats = (arr) => {
+        const valid = arr.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
+        if (valid.length === 0) return null;
+        const avg = valid.reduce((a, b) => a + b, 0) / valid.length;
+        const mid = Math.floor(valid.length / 2);
+        const median = valid.length % 2 === 0 ? (valid[mid - 1] + valid[mid]) / 2 : valid[mid];
+        const max = valid[valid.length - 1];
+        return { avg, median, max };
+      };
+
+      const wStat = calcStats(winds);
+      windSummaryEl.textContent = wStat
+        ? `平均 ${wStat.avg.toFixed(1)} m/s / 中央値 ${wStat.median.toFixed(1)} m/s / 最大 ${wStat.max.toFixed(1)} m/s`
+        : '';
+      const pStat = calcStats(pitches);
+      pitchSummaryEl.textContent = pStat
+        ? `平均 ${pStat.avg.toFixed(1)}° / 中央値 ${pStat.median.toFixed(1)}°`
+        : '';
+      const yStat = calcStats(yaws);
+      yawSummaryEl.textContent = yStat
+        ? `平均 ${yStat.avg.toFixed(1)}° / 中央値 ${yStat.median.toFixed(1)}°`
+        : '';
+
+      // Map X-axis to WP numbers if matching KMZ route exists
+      const xLabels = [];
+      const matchedRoute = state.routeOverlays.find(r => r.name === cls.label);
+      if (matchedRoute && Array.isArray(matchedRoute.coords) && matchedRoute.coords.length > 0 && pts.length > 0) {
+        const coords = matchedRoute.coords;
+        let searchFrom = 0;
+        for (let j = 0; j < coords.length; j++) {
+          const rc = coords[j];
+          let bestIdx = -1;
+          let minDist = Infinity;
+          for (let i = searchFrom; i < pts.length; i++) {
+            const p = pts[i];
+            const d = haversineMeters(p.lat, p.lon, rc.lat, rc.lon);
+            if (d < minDist) {
+              minDist = d;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx !== -1 && minDist <= 120) {
+            xLabels.push({ index: bestIdx, label: `#${rc.index}` });
+            searchFrom = Math.min(pts.length - 1, bestIdx + 1);
+          }
+        }
+      }
+
+      modal.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        drawLineChart(
+          document.getElementById('windChartCanvas'),
+          [{ color: '#22d3ee', values: winds }],
+          document.getElementById('windChartEmpty'),
+          { minZero: true, fixedMin: 0, fixedMax: 12, yTicks: [0, 6, 12], decimals: 0, xLabels, totalLen: pts.length }
+        );
+        drawLineChart(
+          document.getElementById('pitchChartCanvas'),
+          [{ color: '#fbbf24', values: pitches }],
+          document.getElementById('pitchChartEmpty'),
+          { minZero: false, fixedMin: -90, fixedMax: 0, yTicks: [-90, -45, 0], decimals: 0, xLabels, totalLen: pts.length }
+        );
+        drawLineChart(
+          document.getElementById('yawChartCanvas'),
+          [{ color: '#34d399', values: yaws }],
+          document.getElementById('yawChartEmpty'),
+          { minZero: false, fixedMin: -90, fixedMax: 90, yTicks: [-90, -45, 0, 45, 90], zeroLine: true, decimals: 0, xLabels, totalLen: pts.length }
+        );
+      });
     }
 
     function bindEvents() {
@@ -1153,10 +1782,11 @@
       document.querySelectorAll('.area-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const area = btn.dataset.area;
-          state.filters.area = state.filters.area === area ? '' : area;
+          if (state.filters.areas.has(area)) state.filters.areas.delete(area);
+          else state.filters.areas.add(area);
           state.filters.routeName = '';
           document.querySelectorAll('.area-btn').forEach(b => {
-            const active = state.filters.area === '' || b.dataset.area === state.filters.area;
+            const active = state.filters.areas.has(b.dataset.area);
             b.className = `area-btn py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${active ? 'border-blue-500 bg-blue-600 text-white' : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'}`;
           });
           renderAll();
@@ -1173,6 +1803,7 @@
       document.getElementById('exportMergedKmlBtn')?.addEventListener('click', exportMergedKml);
       document.getElementById('openClassifyModalBtn')?.addEventListener('click', openClassifyModal);
       document.getElementById('closeClassifyModalBtn')?.addEventListener('click', () => document.getElementById('classifyModal').classList.add('hidden'));
+      document.getElementById('closeDetailModalBtn')?.addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
 
       document.querySelectorAll('.basemap-btn').forEach(btn => {
         btn.addEventListener('click', () => {
