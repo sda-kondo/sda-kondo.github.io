@@ -97,10 +97,10 @@
     <!-- Area Tabs & Route Select -->
     <div class="px-3 py-2.5 border-b border-slate-800 space-y-2 bg-slate-900/70">
       <div class="grid grid-cols-4 gap-1">
-        <button type="button" data-area="滝西" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">Eagle</button>
-        <button type="button" data-area="滝下" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">Kite</button>
-        <button type="button" data-area="札久留" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">Hawk</button>
-        <button type="button" data-area="白鳥" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition-colors">Swan</button>
+        <button type="button" data-area="滝下" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-blue-500 bg-blue-600 text-white transition-colors">滝下</button>
+        <button type="button" data-area="札久留" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-blue-500 bg-blue-600 text-white transition-colors">札久留</button>
+        <button type="button" data-area="白鳥" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-blue-500 bg-blue-600 text-white transition-colors">白鳥</button>
+        <button type="button" data-area="滝西" class="area-btn py-1.5 rounded-lg text-[11px] font-semibold border border-blue-500 bg-blue-600 text-white transition-colors">滝西</button>
       </div>
       <div>
         <select id="filterRouteSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
@@ -768,9 +768,10 @@
           const cls = classifyFlight(f);
           if (cls.label && cls.label !== '未設定' && cls.label !== 'その他') names.add(cls.label);
         }
+        const selectOrder = ['滝下', '札久留', '白鳥', '滝西'];
         const getAreaOrder = name => {
-          const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
-          return idx === -1 ? AREA_NAMES.length : idx;
+          const idx = selectOrder.indexOf(detectAreaFromText(name));
+          return idx === -1 ? selectOrder.length : idx;
         };
         const sortedNames = Array.from(names).sort((a, b) => {
           const orderDiff = getAreaOrder(a) - getAreaOrder(b);
@@ -1097,9 +1098,10 @@
     function openClassifyModal() {
       const modal = document.getElementById('classifyModal');
       const body = document.getElementById('classifyModalBody');
+      const modalOrder = ['滝下', '札久留', '白鳥', '滝西'];
       const getAreaOrder = name => {
-        const idx = AREA_NAMES.indexOf(detectAreaFromText(name));
-        return idx === -1 ? AREA_NAMES.length : idx;
+        const idx = modalOrder.indexOf(detectAreaFromText(name));
+        return idx === -1 ? modalOrder.length : idx;
       };
       const sortedRoutes = Array.from(new Set(state.routeOverlays.map(r => r.name))).sort((a, b) => {
         const diff = getAreaOrder(a) - getAreaOrder(b);
@@ -1154,7 +1156,7 @@
           state.filters.area = state.filters.area === area ? '' : area;
           state.filters.routeName = '';
           document.querySelectorAll('.area-btn').forEach(b => {
-            const active = b.dataset.area === state.filters.area;
+            const active = state.filters.area === '' || b.dataset.area === state.filters.area;
             b.className = `area-btn py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${active ? 'border-blue-500 bg-blue-600 text-white' : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'}`;
           });
           renderAll();
