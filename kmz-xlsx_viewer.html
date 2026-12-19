@@ -1177,13 +1177,13 @@
                 ${durationText ? `<span class="text-[10px] font-semibold text-slate-300 bg-slate-900/90 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0" title="飛行時間">${durationText}</span>` : ''}
               </div>
               <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="track-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 ${f.showTrack ? 'text-amber-400 border-amber-500/70' : 'text-slate-500'} flex items-center justify-center transition-colors" title="${f.showTrack ? '軌跡を非表示' : '軌跡を表示'}">
+                <button type="button" class="track-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 ${f.showTrack ? 'text-sky-400 border-sky-500/70' : 'text-slate-500'} flex items-center justify-center transition-colors" title="${f.showTrack ? '軌跡を非表示' : '軌跡を表示'}">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 17 9 11 13 15 21 7"/>
                     <polyline points="14 7 21 7 21 14"/>
                   </svg>
                 </button>
-                <button type="button" class="detail-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-colors" title="グラフ（風速・カメラ）">
+                <button type="button" class="detail-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-colors" title="詳細">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="18" y1="20" x2="18" y2="10"/>
                     <line x1="12" y1="20" x2="12" y2="4"/>
@@ -1297,14 +1297,25 @@
         if (f.showTrack && f.points && f.points.length >= 2) {
           ctx.save();
           ctx.beginPath();
-          f.points.forEach((p, idx) => {
+          let started = false;
+          for (let idx = 0; idx < f.points.length; idx++) {
+            const p = f.points[idx];
             const sp = projectLngLatAlt(p.lon, p.lat, state.is3D ? (Number(p.alt) || 0) : 0);
-            if (!sp) return;
-            if (idx === 0) ctx.moveTo(sp.x, sp.y);
-            else ctx.lineTo(sp.x, sp.y);
-          });
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
-          ctx.lineWidth = 2;
+            if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) {
+              started = false;
+              continue;
+            }
+            if (!started) {
+              ctx.moveTo(sp.x, sp.y);
+              started = true;
+            } else {
+              ctx.lineTo(sp.x, sp.y);
+            }
+          }
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
+          ctx.lineWidth = 2.5;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
           ctx.stroke();
           ctx.restore();
         }
@@ -1782,8 +1793,13 @@
       document.querySelectorAll('.area-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const area = btn.dataset.area;
-          if (state.filters.areas.has(area)) state.filters.areas.delete(area);
-          else state.filters.areas.add(area);
+          if (state.filters.areas.size === AREA_NAMES.length) {
+            state.filters.areas = new Set([area]);
+          } else if (state.filters.areas.has(area)) {
+            state.filters.areas.delete(area);
+          } else {
+            state.filters.areas.add(area);
+          }
           state.filters.routeName = '';
           document.querySelectorAll('.area-btn').forEach(b => {
             const active = state.filters.areas.has(b.dataset.area);
