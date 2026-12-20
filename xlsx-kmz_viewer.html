@@ -1437,11 +1437,20 @@
     }
 
     function exportMergedKml() {
-      const scopedFlights = state.flights;
-      if (scopedFlights.length === 0) return;
+      const visibleFlights = getAreaScopedFlights().filter(
+        f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName)
+      );
+      if (visibleFlights.length === 0) return;
 
-      const firstFlight = scopedFlights[0];
-      const exportDocName = getFlightDisplayName(firstFlight);
+      const formatFolderTime = (raw) => {
+        const m = String(raw || '').match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+        return m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}` : '';
+      };
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const nowStamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const exportDocName = `${nowStamp}_merged`;
 
       const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1450,16 +1459,37 @@
         `    <name>${escapeXml(exportDocName)}</name>`
       ];
 
-      for (const f of scopedFlights) {
+      for (const f of visibleFlights) {
         const baseName = getFlightDisplayName(f);
-        (f.sweepPolygons || []).forEach((poly, i) => {
-          const coords = poly.map(c => `${c.lon},${c.lat},0`).join(' ');
-          lines.push(`    <Placemark><name>${escapeXml(baseName)}_停止後走査_${i + 1}</name><Style><LineStyle><color>e615ccfa</color><width>2</width></LineStyle><PolyStyle><color>4715ccfa</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
-        });
-        (f.pauseEntries || []).forEach((entry, i) => {
-          const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
-          lines.push(`    <Placemark><name>${escapeXml(baseName)}_停止時視野_${i + 1}</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
-        });
+        lines.push('    <Folder>');
+        lines.push(`      <name>${escapeXml(baseName)}</name>`);
+
+        const entries = f.pauseEntries || [];
+        const sweeps = f.sweepPolygons || [];
+        const count = Math.max(entries.length, sweeps.length);
+
+        for (let i = 0; i < count; i++) {
+          const entry = entries[i];
+          const poly = sweeps[i];
+          const rawTime = entry?.pt?.timeStr || poly?.timeStr || '';
+          const timeLabel = formatFolderTime(rawTime) || `停止_${i + 1}`;
+
+          lines.push('      <Folder>');
+          lines.push(`        <name>${escapeXml(timeLabel)}</name>`);
+
+          if (entry && Array.isArray(entry.corners) && entry.corners.length >= 3) {
+            const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
+            lines.push(`        <Placemark><name>停止時視野</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+          }
+          if (poly && poly.length >= 3) {
+            const coords = poly.map(c => `${c.lon},${c.lat},0`).join(' ');
+            lines.push(`        <Placemark><name>停止後走査</name><Style><LineStyle><color>e615ccfa</color><width>2</width></LineStyle><PolyStyle><color>4715ccfa</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+          }
+
+          lines.push('      </Folder>');
+        }
+
+        lines.push('    </Folder>');
       }
 
       lines.push('  </Document>', '</kml>');
