@@ -1,1 +1,0 @@
-# sda-kondo.github.io
