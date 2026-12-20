@@ -1701,11 +1701,18 @@
         lines.push('    </Style>');
       }
 
-      // XLSX: 停止時視野 / 停止後走査
+      // XLSX: 軌跡（表示中のみ） / 停止時視野 / 停止後走査
       for (const f of scopedFlights) {
         const baseName = getFlightDisplayName(f);
         lines.push(`    <Folder>`);
         lines.push(`      <name>${escapeXml(baseName)}</name>`);
+
+        if (f.showTrack && f.points && f.points.length >= 2) {
+          const trackCoords = f.points
+            .map(p => `${p.lon},${p.lat},${state.is3D ? (Number(p.alt) || 0) : 0}`)
+            .join(' ');
+          lines.push(`      <Placemark><name>軌跡</name><Style><LineStyle><color>f2f8bd38</color><width>2.5</width></LineStyle></Style><LineString><altitudeMode>${state.is3D ? 'relativeToGround' : 'clampToGround'}</altitudeMode><coordinates>${trackCoords}</coordinates></LineString></Placemark>`);
+        }
 
         const pauseEntries = f.pauseEntries || [];
         const sweepPolygons = f.sweepPolygons || [];
