@@ -372,6 +372,7 @@
       manualOverrides: new Map(),
       basemap: 'esri',
       is3D: false,
+      defaultRoutesExpanded: false,
       filters: {
         areas: new Set(AREA_NAMES),
         routeName: ''
@@ -1143,10 +1144,123 @@
       itemsContainer.innerHTML = '';
       emptyEl.classList.toggle('hidden', visibleRoutes.length > 0 || visibleFlights.length > 0);
 
+      // デフォルトルート（伸縮表示・一括表示/非表示・一括削除）
+      const defaultRoutes = visibleRoutes.filter(r => r.isDefault);
+      if (defaultRoutes.length > 0) {
+        const anyDefaultVisible = defaultRoutes.some(r => r.visible);
+        const groupEl = document.createElement('div');
+        groupEl.className = 'rounded-xl border border-slate-700/80 bg-slate-800/40 overflow-hidden';
+
+        const header = document.createElement('div');
+        header.className = 'p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-800/80 transition-colors select-none';
+        header.innerHTML = `
+          <div class="min-w-0 flex-1 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform ${state.defaultRoutesExpanded ? 'rotate-90' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+            <p class="text-xs font-bold text-cyan-300 truncate">デフォルトルート</p>
+            <span class="text-[10px] font-semibold text-slate-400 bg-slate-900/90 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0">${defaultRoutes.length}</span>
+          </div>
+          <div class="flex items-center gap-1 flex-shrink-0">
+            <button type="button" class="group-vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${anyDefaultVisible ? 'デフォルトルートをすべて非表示' : 'デフォルトルートをすべて表示'}">
+              ${anyDefaultVisible ? `
+                <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              ` : `
+                <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              `}
+            </button>
+            <button type="button" class="group-del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="デフォルトルートをすべて削除">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+              </svg>
+            </button>
+          </div>
+        `;
+
+        header.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          state.defaultRoutesExpanded = !state.defaultRoutesExpanded;
+          renderAll();
+        });
+        header.querySelector('.group-vis-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const nextVis = !anyDefaultVisible;
+          for (const r of defaultRoutes) r.visible = nextVis;
+          renderAll();
+        });
+        header.querySelector('.group-del-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const ids = new Set(defaultRoutes.map(r => r.id));
+          const names = new Set(defaultRoutes.map(r => r.name));
+          state.routeOverlays = state.routeOverlays.filter(x => !ids.has(x.id));
+          state.loadOrder = state.loadOrder.filter(x => !ids.has(x.id));
+          if (names.has(state.filters.routeName) && !state.routeOverlays.some(x => x.name === state.filters.routeName)) {
+            state.filters.routeName = '';
+          }
+          renderAll();
+        });
+        groupEl.appendChild(header);
+
+        if (state.defaultRoutesExpanded) {
+          const listEl = document.createElement('div');
+          listEl.className = 'px-2 pb-2 space-y-1.5 border-t border-slate-700/60 pt-2';
+          for (const r of defaultRoutes) {
+            const card = document.createElement('div');
+            card.className = 'rounded-lg border border-slate-700/70 bg-slate-900/60 px-2.5 py-1.5 flex items-center justify-between gap-2';
+            card.innerHTML = `
+              <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-semibold text-cyan-200 truncate">${escapeXml(r.name)}</p>
+              </div>
+              <div class="flex items-center gap-1 flex-shrink-0">
+                <button type="button" class="vis-btn w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${r.visible ? '非表示にする' : '表示する'}">
+                  ${r.visible ? `
+                    <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  ` : `
+                    <svg class="w-3 h-3 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                      <line x1="1" y1="1" x2="23" y2="23"/>
+                    </svg>
+                  `}
+                </button>
+                <button type="button" class="del-btn w-6 h-6 rounded-md bg-slate-800 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="このKMZを削除">
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </div>
+            `;
+            card.querySelector('.vis-btn').addEventListener('click', () => { r.visible = !r.visible; renderAll(); });
+            card.querySelector('.del-btn').addEventListener('click', () => {
+              const removedName = r.name;
+              state.routeOverlays = state.routeOverlays.filter(x => x.id !== r.id);
+              state.loadOrder = state.loadOrder.filter(x => x.id !== r.id);
+              if (state.filters.routeName === removedName && !state.routeOverlays.some(x => x.name === removedName)) {
+                state.filters.routeName = '';
+              }
+              renderAll();
+            });
+            listEl.appendChild(card);
+          }
+          groupEl.appendChild(listEl);
+        }
+        itemsContainer.appendChild(groupEl);
+      }
+
       for (const entry of state.loadOrder) {
         if (entry.kind === 'kmz') {
           const r = visibleRouteMap.get(entry.id);
-          if (!r) continue;
+          if (!r || r.isDefault) continue;
           const card = document.createElement('div');
           card.className = 'item-card rounded-xl border border-slate-700/80 bg-slate-800/60 p-2.5 flex items-center justify-between gap-2';
           card.innerHTML = `
@@ -1945,6 +2059,8 @@
           const blob = await res.blob();
           const file = new File([blob], fname, { type: 'application/vnd.google-earth.kmz' });
           const routeObj = await parseKmzFile(file);
+          routeObj.isDefault = true;
+          routeObj.visible = false;
           state.routeOverlays.push(routeObj);
           state.loadOrder.push({ kind: 'kmz', id: routeObj.id });
           loaded.push(fname);
@@ -1954,7 +2070,6 @@
       }
       if (loaded.length > 0) {
         renderAll();
-        fitAll();
       }
     }
 
