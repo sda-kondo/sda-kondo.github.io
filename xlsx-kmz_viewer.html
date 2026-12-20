@@ -2195,7 +2195,7 @@
             }
           }
           if (bestIdx !== -1 && minDist <= 120) {
-            xLabels.push({ index: bestIdx, label: `#${rc.index}` });
+            xLabels.push({ index: bestIdx, label: `${rc.index}` });
             searchFrom = Math.min(pts.length - 1, bestIdx + 1);
           }
         }
@@ -2461,7 +2461,7 @@
             }
 
             if (errors.length > 0) showStatus(errors.join('\n'), true);
-            else if (loadedCount > 0) showStatus(`${display} の ${loadedCount} 件を読み込みました`, false);
+            else showStatus('', false);
 
             if (statusSpan) statusSpan.textContent = loadedCount > 0 ? '完了' : '再試行';
             row.disabled = false;
