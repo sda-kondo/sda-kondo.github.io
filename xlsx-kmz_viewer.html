@@ -73,7 +73,7 @@
 
   <!-- Left Sidebar -->
   <aside class="w-[280px] xl:w-80 2xl:w-[360px] flex-shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col h-full z-20 shadow-2xl">
-    <!-- Drop Zone + Route Classification Icon -->
+    <!-- Drop Zone -->
     <div class="p-3 border-b border-slate-800">
       <div class="flex items-stretch gap-2">
         <label id="dropZone"
@@ -124,8 +124,8 @@
     <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
     <div id="markerOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-[11]"></div>
 
-    <!-- Waypoint Hover Tooltip -->
-    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-lg px-2.5 py-1.5 shadow-xl text-xs font-semibold whitespace-pre-line leading-snug"></div>
+    <!-- Hover Tooltip -->
+    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-lg px-2.5 py-1.5 shadow-xl text-xs font-semibold whitespace-pre-line"></div>
 
     <!-- Top-Left Basemap Switcher -->
     <div class="absolute top-3 left-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
@@ -350,6 +350,21 @@
       }
     };
 
+    const DEFAULT_ROUTE_FILES = [
+      '滝下1.kmz',
+      '滝下2.kmz',
+      '滝下3.kmz',
+      '滝下4.kmz',
+      '札久留1.kmz',
+      '札久留2.kmz',
+      '滝西1.kmz',
+      '滝西2.kmz',
+      '滝西3.kmz',
+      '白鳥1.kmz',
+      '白鳥2.kmz',
+      '白鳥3.kmz'
+    ];
+
     const state = {
       flights: [],
       routeOverlays: [],
@@ -417,6 +432,14 @@
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
       return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    }
+
+    function formatDisplayDateTime(timeStr) {
+      if (!timeStr) return '時刻不明';
+      const s = String(timeStr).trim();
+      const m = s.match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+      if (m) return `${m[1]}/${m[2]}/${m[3]} ${m[4]}`;
+      return s;
     }
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
@@ -600,7 +623,7 @@
         }
         const hull = buildConvexHull(corners);
         if (hull.length >= 3) {
-          hull.timeStr = originPt?.timeStr || '';
+          hull.timeStr = originPt?.timeStr || entry.pt?.timeStr || '';
           polys.push(hull);
         }
       }
@@ -1249,8 +1272,8 @@
         }
       }
 
-      const hasAnyLoaded = state.flights.length > 0;
-      document.getElementById('exportMergedKmlBtn').disabled = !hasAnyLoaded;
+      const hasVisibleFlights = visibleFlights.some(f => f.visible);
+      document.getElementById('exportMergedKmlBtn').disabled = !hasVisibleFlights;
       drawOverlay();
     }
 
@@ -1294,11 +1317,7 @@
       const scopedFlights = getAreaScopedFlights().filter(f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName));
       const hitPolygons = [];
 
-      // Ground layer: post-pause sweep (yellow) and pause FOV (orange)
-      const formatHoverTime = (raw) => {
-        const m = String(raw || '').match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2}:\d{2})/);
-        return m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}` : '';
-      };
+      // Ground layer: flight track (sky blue), post-pause sweep (yellow), and pause FOV (orange)
       for (const f of scopedFlights) {
         const displayName = getFlightDisplayName(f);
         if (f.showTrack && f.points && f.points.length >= 2) {
@@ -1308,7 +1327,7 @@
           for (let idx = 0; idx < f.points.length; idx++) {
             const p = f.points[idx];
             const sp = projectLngLatAlt(p.lon, p.lat, state.is3D ? (Number(p.alt) || 0) : 0);
-            if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) {
+            if (!sp) {
               started = false;
               continue;
             }
@@ -1321,8 +1340,8 @@
           }
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
           ctx.lineWidth = 2.5;
-          ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
           ctx.stroke();
           ctx.restore();
         }
@@ -1340,8 +1359,8 @@
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          const tText = formatHoverTime(poly.timeStr);
-          hitPolygons.push({ pts, label: tText ? `${tText}\n(${displayName})` : displayName });
+          const tLabel = formatDisplayDateTime(poly.timeStr);
+          hitPolygons.push({ pts, label: `${tLabel}\n(${displayName})` });
         }
         for (const entry of f.pauseEntries || []) {
           const corners = entry.corners || [];
@@ -1358,8 +1377,8 @@
           ctx.strokeStyle = 'rgba(234, 88, 12, 0.95)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          const tText = formatHoverTime(entry.pt?.timeStr);
-          hitPolygons.push({ pts, label: tText ? `${tText}\n(${displayName})` : displayName });
+          const tLabel = formatDisplayDateTime(entry.pt?.timeStr);
+          hitPolygons.push({ pts, label: `${tLabel}\n(${displayName})` });
         }
       }
       window.__hitPolygons = hitPolygons;
@@ -1437,20 +1456,14 @@
     }
 
     function exportMergedKml() {
-      const visibleFlights = getAreaScopedFlights().filter(
+      const scopedFlights = getAreaScopedFlights().filter(
         f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName)
       );
-      if (visibleFlights.length === 0) return;
-
-      const formatFolderTime = (raw) => {
-        const m = String(raw || '').match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2}:\d{2})/);
-        return m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}` : '';
-      };
+      if (scopedFlights.length === 0) return;
 
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
-      const nowStamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const exportDocName = `${nowStamp}_merged`;
+      const exportDocName = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_merged`;
 
       const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1459,37 +1472,36 @@
         `    <name>${escapeXml(exportDocName)}</name>`
       ];
 
-      for (const f of visibleFlights) {
+      for (const f of scopedFlights) {
         const baseName = getFlightDisplayName(f);
-        lines.push('    <Folder>');
+        lines.push(`    <Folder>`);
         lines.push(`      <name>${escapeXml(baseName)}</name>`);
 
-        const entries = f.pauseEntries || [];
-        const sweeps = f.sweepPolygons || [];
-        const count = Math.max(entries.length, sweeps.length);
+        const pauseEntries = f.pauseEntries || [];
+        const sweepPolygons = f.sweepPolygons || [];
+        const count = Math.max(pauseEntries.length, sweepPolygons.length);
 
         for (let i = 0; i < count; i++) {
-          const entry = entries[i];
-          const poly = sweeps[i];
-          const rawTime = entry?.pt?.timeStr || poly?.timeStr || '';
-          const timeLabel = formatFolderTime(rawTime) || `停止_${i + 1}`;
+          const entry = pauseEntries[i];
+          const poly = sweepPolygons[i];
+          const timeLabel = formatDisplayDateTime(entry?.pt?.timeStr || poly?.timeStr || '');
 
-          lines.push('      <Folder>');
+          lines.push(`      <Folder>`);
           lines.push(`        <name>${escapeXml(timeLabel)}</name>`);
 
-          if (entry && Array.isArray(entry.corners) && entry.corners.length >= 3) {
-            const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
-            lines.push(`        <Placemark><name>停止時視野</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
-          }
           if (poly && poly.length >= 3) {
             const coords = poly.map(c => `${c.lon},${c.lat},0`).join(' ');
             lines.push(`        <Placemark><name>停止後走査</name><Style><LineStyle><color>e615ccfa</color><width>2</width></LineStyle><PolyStyle><color>4715ccfa</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
           }
+          if (entry && entry.corners && entry.corners.length >= 3) {
+            const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
+            lines.push(`        <Placemark><name>停止時視野</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+          }
 
-          lines.push('      </Folder>');
+          lines.push(`      </Folder>`);
         }
 
-        lines.push('    </Folder>');
+        lines.push(`    </Folder>`);
       }
 
       lines.push('  </Document>', '</kml>');
@@ -1682,7 +1694,7 @@
         let lastLabelX = -999;
         for (const item of opts.xLabels) {
           const x = padL + (opts.totalLen > 1 ? (pw * item.index) / (opts.totalLen - 1) : 0);
-          if (x - lastLabelX < 14) continue;
+          if (x - lastLabelX < 18) continue;
           ctx.beginPath();
           ctx.moveTo(x, padT);
           ctx.lineTo(x, padT + ph);
@@ -1820,7 +1832,8 @@
         btn.addEventListener('click', () => {
           const area = btn.dataset.area;
           if (state.filters.areas.size === AREA_NAMES.length) {
-            state.filters.areas = new Set([area]);
+            state.filters.areas.clear();
+            state.filters.areas.add(area);
           } else if (state.filters.areas.has(area)) {
             state.filters.areas.delete(area);
           } else {
@@ -1922,9 +1935,33 @@
       map.on('load', () => { map.resize(); drawOverlay(); });
     }
 
+    async function loadDefaultRoutes() {
+      const loaded = [];
+      for (const fname of DEFAULT_ROUTE_FILES) {
+        try {
+          const url = `./routes/${encodeURIComponent(fname)}`;
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const file = new File([blob], fname, { type: 'application/vnd.google-earth.kmz' });
+          const routeObj = await parseKmzFile(file);
+          state.routeOverlays.push(routeObj);
+          state.loadOrder.push({ kind: 'kmz', id: routeObj.id });
+          loaded.push(fname);
+        } catch (err) {
+          console.warn('Default route load skipped:', fname, err);
+        }
+      }
+      if (loaded.length > 0) {
+        renderAll();
+        fitAll();
+      }
+    }
+
     bindEvents();
     initMap();
     renderAll();
+    loadDefaultRoutes();
   </script>
 </body>
 </html>
