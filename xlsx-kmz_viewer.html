@@ -110,11 +110,17 @@
     </div>
 
     <!-- Bottom Fixed: Export -->
-    <div class="mt-auto flex-shrink-0 p-3 border-t border-slate-800 bg-slate-900/95">
-      <button id="exportMergedKmlBtn" type="button" disabled
-        class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all">
-        KML ダウンロード
-      </button>
+    <div class="mt-auto flex-shrink-0 p-3 border-t border-slate-800 bg-slate-900/95 space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+        <button id="exportMergedKmlBtn" type="button" disabled
+          class="w-full py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all">
+          KML ダウンロード
+        </button>
+        <button id="exportMergedCsvBtn" type="button" disabled
+          class="w-full py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all">
+          CSV ダウンロード
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -1391,6 +1397,8 @@
       const hasVisibleFlights = visibleFlights.some(f => f.visible);
       const hasVisibleRoutes = visibleRoutes.some(r => r.visible);
       document.getElementById('exportMergedKmlBtn').disabled = !(hasVisibleFlights || hasVisibleRoutes);
+      const csvBtn = document.getElementById('exportMergedCsvBtn');
+      if (csvBtn) csvBtn.disabled = !hasVisibleFlights;
       drawOverlay();
     }
 
@@ -1759,6 +1767,112 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    function exportMergedCsv() {
+      const scopedFlights = getAreaScopedFlights().filter(
+        f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName)
+      );
+      if (scopedFlights.length === 0) return;
+
+      const csvEscape = (val) => {
+        const s = String(val ?? '');
+        if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+        return s;
+      };
+
+      const calcStats = (arr) => {
+        const valid = arr.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
+        if (valid.length === 0) return null;
+        const avg = valid.reduce((a, b) => a + b, 0) / valid.length;
+        const mid = Math.floor(valid.length / 2);
+        const median = valid.length % 2 === 0 ? (valid[mid - 1] + valid[mid]) / 2 : valid[mid];
+        const max = valid[valid.length - 1];
+        return { avg, median, max };
+      };
+
+      const headers = [
+        'ファイル名',
+        '命名',
+        '飛行時間',
+        '停止回数',
+        '平均風速',
+        '風速中央値',
+        '最大風速',
+        '平均カメラピッチ',
+        'カメラピッチ中央値',
+        '平均カメラヨー',
+        'カメラヨー中央値',
+        '停止座標'
+      ];
+      const rows = [headers.map(csvEscape).join(',')];
+
+      for (const f of scopedFlights) {
+        const allPts = f.points || [];
+        let startIdx = allPts.findIndex(p => p.status && p.status.includes('自動離陸'));
+        let endIdx = -1;
+        if (startIdx !== -1) {
+          for (let i = startIdx + 1; i < allPts.length; i++) {
+            if (allPts[i].status && allPts[i].status.includes('スタンバイ')) {
+              endIdx = i;
+              break;
+            }
+          }
+        } else {
+          startIdx = 0;
+        }
+        let pts = allPts.slice(startIdx, endIdx !== -1 ? endIdx + 1 : allPts.length);
+        const hasValidInSlice = pts.some(p => Number.isFinite(p.windSpeed) || Number.isFinite(p.pitch));
+        const hasValidInAll = allPts.some(p => Number.isFinite(p.windSpeed) || Number.isFinite(p.pitch));
+        if ((pts.length < 10 && allPts.length >= 20) || (!hasValidInSlice && hasValidInAll)) {
+          pts = allPts;
+        }
+
+        const winds = pts.map(p => (Number.isFinite(p.windSpeed) ? p.windSpeed : null));
+        const pitches = pts.map(p => (Number.isFinite(p.pitch) ? p.pitch : null));
+        const yaws = pts.map(p => (Number.isFinite(p.relYaw) ? p.relYaw : (Number.isFinite(p.yaw) ? p.yaw : null)));
+        const wStat = calcStats(winds);
+        const pStat = calcStats(pitches);
+        const yStat = calcStats(yaws);
+
+        const pauseEntries = f.pauseEntries || [];
+        const pauseCoordsText = pauseEntries
+          .map(e => (e.pt && Number.isFinite(e.pt.lat) && Number.isFinite(e.pt.lon))
+            ? `${e.pt.lat.toFixed(6)}, ${e.pt.lon.toFixed(6)}`
+            : '')
+          .filter(Boolean)
+          .join(' / ');
+
+        rows.push([
+          f.name,
+          getFlightDisplayName(f),
+          getFlightDurationText(f).replace(/分$/, ''),
+          pauseEntries.length,
+          wStat ? wStat.avg.toFixed(1) : '',
+          wStat ? wStat.median.toFixed(1) : '',
+          wStat ? wStat.max.toFixed(1) : '',
+          pStat ? pStat.avg.toFixed(1) : '',
+          pStat ? pStat.median.toFixed(1) : '',
+          yStat ? yStat.avg.toFixed(1) : '',
+          yStat ? yStat.median.toFixed(1) : '',
+          pauseCoordsText
+        ].map(csvEscape).join(','));
+      }
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const filename = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_summary.csv`;
+
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function openClassifyModal() {
       const modal = document.getElementById('classifyModal');
       const body = document.getElementById('classifyModalBody');
@@ -2099,6 +2213,7 @@
       });
 
       document.getElementById('exportMergedKmlBtn')?.addEventListener('click', exportMergedKml);
+      document.getElementById('exportMergedCsvBtn')?.addEventListener('click', exportMergedCsv);
       document.getElementById('openClassifyModalBtn')?.addEventListener('click', openClassifyModal);
       document.getElementById('closeClassifyModalBtn')?.addEventListener('click', () => document.getElementById('classifyModal').classList.add('hidden'));
       document.getElementById('closeDetailModalBtn')?.addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
