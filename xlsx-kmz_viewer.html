@@ -2397,7 +2397,10 @@
       if (!btn || !body) return;
       try {
         const res = await fetch('./xlsx/manifest.json', { cache: 'no-store' });
-        if (!res.ok) return;
+        if (!res.ok) {
+          console.warn('xlsx/manifest.json fetch failed:', res.status);
+          return;
+        }
         const data = await res.json();
         let zipList = [];
         if (Array.isArray(data.zips)) {
@@ -2475,6 +2478,7 @@
         btn.classList.remove('hidden');
       } catch (err) {
         console.warn('xlsx/manifest.json skipped:', err);
+        showStatus(`候補一覧 (xlsx/manifest.json) の読み込みに失敗しました: ${err.message || err}`, true);
       }
     }
 
