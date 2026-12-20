@@ -2312,8 +2312,21 @@
     }
 
     async function loadDefaultRoutes() {
+      let routeFiles = DEFAULT_ROUTE_FILES;
+      try {
+        const mRes = await fetch('./routes/manifest.json', { cache: 'no-store' });
+        if (mRes.ok) {
+          const list = await mRes.json();
+          if (Array.isArray(list)) {
+            routeFiles = list.filter(item => typeof item === 'string' && item.trim() !== '');
+          }
+        }
+      } catch (err) {
+        console.warn('manifest.json load skipped, using fallback list:', err);
+      }
+
       const loaded = [];
-      for (const fname of DEFAULT_ROUTE_FILES) {
+      for (const fname of routeFiles) {
         try {
           const url = `./routes/${encodeURIComponent(fname)}`;
           const res = await fetch(url);
