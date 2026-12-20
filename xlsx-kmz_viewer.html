@@ -82,7 +82,24 @@
           <p class="text-xs font-semibold text-slate-200 text-center">XLSX / KMZ をここにドロップ</p>
           <p class="text-[11px] text-slate-400 mt-0.5 text-center">またはクリックして選択（複数可）</p>
         </label>
+        <label id="tarToolBtn" title="開発者用"
+          class="w-14 xl:w-16 flex-shrink-0 flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700/80 hover:border-amber-500/60 text-amber-300 cursor-pointer transition-all select-none">
+          <input id="tarToolInput" type="file" accept=".tar" class="sr-only" />
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+          </svg>
+          <span class="text-[9px] font-bold leading-tight text-center">TAR to ZIP</span>
+        </label>
       </div>
+      <button id="importPresetXlsxBtn" type="button"
+        class="hidden mt-2 w-full py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 hover:text-emerald-200 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1.5">
+        <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span id="importPresetXlsxLabel">インポート</span>
+      </button>
       <div id="statusMsg" class="hidden mt-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-200 whitespace-pre-wrap max-h-28 overflow-y-auto custom-scrollbar"></div>
     </div>
 
@@ -363,12 +380,12 @@
       '滝下4.kmz',
       '札久留1.kmz',
       '札久留2.kmz',
-      '滝西1.kmz',
-      '滝西2.kmz',
-      '滝西3.kmz',
       '白鳥1.kmz',
       '白鳥2.kmz',
-      '白鳥3.kmz'
+      '白鳥3.kmz',
+      '滝西1.kmz',
+      '滝西2.kmz',
+      '滝西3.kmz'
     ];
 
     const state = {
@@ -1394,15 +1411,12 @@
             state.classifyCache.delete(f.id);
             renderAll();
           });
-          card.querySelector('.route-override-select').addEventListener('change', e => {
-            state.manualOverrides.set(f.id, e.target.value);
-            renderAll();
-          });
           const customInput = card.querySelector('.custom-route-input');
           if (customInput) {
             const commit = () => {
               const v = customInput.value.trim();
               state.manualOverrides.set(f.id, v || 'その他');
+              state.classifyCache.delete(f.id);
               renderAll();
             };
             customInput.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
@@ -1690,7 +1704,6 @@
         `    <name>${escapeXml(exportDocName)}</name>`
       ];
 
-      // 速度スタイル (fh2_kmz_to_google_earth.html と同一)
       for (let s = 15; s >= 1; s--) {
         const st = SPEED_STYLES[s];
         lines.push(`    <Style id="speed_${s}">`);
@@ -1701,7 +1714,6 @@
         lines.push('    </Style>');
       }
 
-      // WP番号アイコンスタイル (表示中ルート内の最大WP数まで定義)
       let maxWpIndex = 0;
       scopedRoutes.forEach(r => {
         (r.coords || []).forEach(wp => {
@@ -1727,7 +1739,6 @@
         lines.push('    </Style>');
       }
 
-      // XLSX: 軌跡（表示中のみ） / 停止時視野 / 停止後走査
       for (const f of scopedFlights) {
         const baseName = getFlightDisplayName(f);
         lines.push(`    <Folder>`);
@@ -1767,7 +1778,6 @@
         lines.push(`    </Folder>`);
       }
 
-      // KMZルート: ALT / SPD フォルダ (fh2_kmz_to_google_earth.html と同一仕様)
       for (const r of scopedRoutes) {
         if (!r.coords || r.coords.length === 0) continue;
         lines.push(...generateRouteKmlFolder(r));
@@ -1922,6 +1932,7 @@
           `;
           row.querySelector('select').addEventListener('change', e => {
             state.manualOverrides.set(f.id, e.target.value);
+            state.classifyCache.delete(f.id);
             openClassifyModal();
             renderAll();
           });
@@ -1930,6 +1941,7 @@
             const commit = () => {
               const v = customInput.value.trim();
               state.manualOverrides.set(f.id, v || 'その他');
+              state.classifyCache.delete(f.id);
               openClassifyModal();
               renderAll();
             };
@@ -1988,7 +2000,6 @@
       const pw = w - padL - padR;
       const ph = h - padT - padB;
 
-      // Grid & Y labels
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
       ctx.fillStyle = '#94a3b8';
       ctx.font = '10px sans-serif';
@@ -2018,7 +2029,6 @@
         }
       }
 
-      // 0-degree reference line
       if (opts.zeroLine && minVal <= 0 && maxVal >= 0) {
         const y0 = padT + ph - ((0 - minVal) / (maxVal - minVal)) * ph;
         ctx.save();
@@ -2032,7 +2042,6 @@
         ctx.restore();
       }
 
-      // Series lines
       for (const s of seriesList) {
         ctx.strokeStyle = s.color;
         ctx.lineWidth = 1.75;
@@ -2057,7 +2066,6 @@
         ctx.stroke();
       }
 
-      // Optional X-axis WP markers
       if (Array.isArray(opts.xLabels) && opts.xLabels.length > 0) {
         ctx.save();
         ctx.font = '9px sans-serif';
@@ -2141,7 +2149,6 @@
         ? `平均 ${yStat.avg.toFixed(1)}° / 中央値 ${yStat.median.toFixed(1)}°`
         : '';
 
-      // Map X-axis to WP numbers if matching KMZ route exists
       const xLabels = [];
       const matchedRoute = state.routeOverlays.find(r => r.name === cls.label);
       if (matchedRoute && Array.isArray(matchedRoute.coords) && matchedRoute.coords.length > 0 && pts.length > 0) {
@@ -2202,6 +2209,11 @@
       window.addEventListener('dragover', e => e.preventDefault());
       window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
       fileInput.addEventListener('change', e => { if (e.target.files?.length) handleFiles(e.target.files); fileInput.value = ''; });
+      document.getElementById('tarToolInput')?.addEventListener('change', e => {
+        const f = e.target.files?.[0];
+        if (f) handleTarToSplitZips(f);
+        e.target.value = '';
+      });
 
       document.querySelectorAll('.area-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2349,10 +2361,284 @@
       }
     }
 
+    async function initPresetXlsx() {
+      const btn = document.getElementById('importPresetXlsxBtn');
+      const labelEl = document.getElementById('importPresetXlsxLabel');
+      if (!btn || !labelEl) return;
+      try {
+        const res = await fetch('./xlsx/manifest.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        let zipList = [];
+        if (Array.isArray(data.zips)) {
+          zipList = data.zips.filter(z => typeof z === 'string' && z.trim() !== '').map(z => z.trim());
+        } else if (typeof data.zip === 'string' && data.zip.trim()) {
+          zipList = [data.zip.trim()];
+        }
+        if (zipList.length === 0) return;
+
+        const label = (typeof data.label === 'string' && data.label.trim()) ? data.label.trim() : zipList[0].replace(/\.zip$/i, '');
+        labelEl.textContent = `${label} をインポート`;
+        btn.classList.remove('hidden');
+
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const prevText = labelEl.textContent;
+          showStatus('', false);
+          const errors = [];
+          let loadedCount = 0;
+
+          for (let i = 0; i < zipList.length; i++) {
+            const zipName = zipList[i];
+            labelEl.textContent = `読み込み中 (${i + 1}/${zipList.length})...`;
+            try {
+              const zRes = await fetch(`./xlsx/${encodeURIComponent(zipName)}`, { cache: 'no-store' });
+              if (!zRes.ok) throw new Error(`ZIPの取得に失敗しました (${zRes.status})`);
+              const ab = await zRes.arrayBuffer();
+              const zip = await JSZip.loadAsync(ab);
+              const xlsxEntries = Object.keys(zip.files).filter(p => {
+                const f = zip.files[p];
+                if (f.dir || p.startsWith('__MACOSX/') || (p.split('/').pop() || '').startsWith('._')) return false;
+                return p.toLowerCase().endsWith('.xlsx');
+              });
+
+              for (const path of xlsxEntries) {
+                const fname = path.split('/').pop();
+                try {
+                  const blob = await zip.files[path].async('blob');
+                  const file = new File([blob], fname, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                  const flightObj = await parseXlsxFile(file);
+                  state.flights.push(flightObj);
+                  state.loadOrder.push({ kind: 'xlsx', id: flightObj.id });
+                  loadedCount++;
+                } catch (err) {
+                  errors.push(`${fname}: ${err.message || '読み込みエラー'}`);
+                }
+              }
+            } catch (err) {
+              errors.push(`${zipName}: ${err.message || '読み込みエラー'}`);
+            }
+          }
+
+          if (errors.length > 0) showStatus(errors.join('\n'), true);
+          else if (loadedCount > 0) showStatus(`${label} の ${loadedCount} 件を読み込みました`, false);
+
+          labelEl.textContent = prevText;
+          btn.disabled = false;
+          renderAll();
+          fitAll();
+        });
+      } catch (err) {
+        console.warn('xlsx/manifest.json skipped:', err);
+      }
+    }
+
+    // --- Developer Tool: Parse TAR & Export Renamed Split ZIPs (<25MB) + manifest.json ---
+    async function maybeDecompressGzip(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      // GZIP magic header: 0x1f 0x8b
+      if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([arrayBuffer]).stream().pipeThrough(ds);
+        return await new Response(stream).arrayBuffer();
+      }
+      return arrayBuffer;
+    }
+
+    function parseTarSize(bytes, offset) {
+      // GNU base-256 format (high bit set on first byte)
+      if ((bytes[offset] & 0x80) !== 0) {
+        let val = 0;
+        for (let i = 1; i < 12; i++) {
+          val = val * 256 + bytes[offset + i];
+        }
+        return val;
+      }
+      const decoder = new TextDecoder('ascii');
+      const sizeRaw = decoder.decode(bytes.subarray(offset, offset + 12)).replace(/\0.*$/, '').trim();
+      return parseInt(sizeRaw, 8) || 0;
+    }
+
+    async function extractXlsxFromTar(arrayBuffer) {
+      const rawBuffer = await maybeDecompressGzip(arrayBuffer);
+      const bytes = new Uint8Array(rawBuffer);
+      const decoder = new TextDecoder('utf-8');
+      const results = [];
+      const foundNames = [];
+      let offset = 0;
+      let longName = '';
+      let paxPath = '';
+
+      while (offset + 512 <= bytes.length) {
+        let allZero = true;
+        for (let i = 0; i < 512; i++) {
+          if (bytes[offset + i] !== 0) { allZero = false; break; }
+        }
+        if (allZero) break;
+
+        const nameRaw = decoder.decode(bytes.subarray(offset, offset + 100)).replace(/\0.*$/, '').trim();
+        const size = parseTarSize(bytes, offset + 124);
+        const typeFlag = bytes[offset + 156];
+        const prefixRaw = decoder.decode(bytes.subarray(offset + 345, offset + 500)).replace(/\0.*$/, '').trim();
+        offset += 512;
+
+        // GNU LongName ('L' = 76)
+        if (typeFlag === 76 && size > 0) {
+          longName = decoder.decode(bytes.subarray(offset, offset + size)).replace(/\0.*$/, '').trim();
+          offset += Math.ceil(size / 512) * 512;
+          continue;
+        }
+        // PAX Extended Header ('x' = 120 or 'g' = 103)
+        if ((typeFlag === 120 || typeFlag === 103) && size > 0) {
+          const paxText = decoder.decode(bytes.subarray(offset, offset + size));
+          const m = paxText.match(/path=([^\n]+)/);
+          if (m) paxPath = m[1].trim();
+          offset += Math.ceil(size / 512) * 512;
+          continue;
+        }
+
+        const fullName = (paxPath || longName || (prefixRaw ? `${prefixRaw}/${nameRaw}` : nameRaw)).trim();
+        longName = '';
+        paxPath = '';
+
+        const isFile = typeFlag === 0 || typeFlag === 48 || typeFlag === 55; // '\0', '0', '7'
+        if (isFile && size > 0) {
+          const baseName = fullName.split(/[\\/]/).pop();
+          if (baseName && !baseName.startsWith('._')) {
+            foundNames.push(fullName);
+            const lower = baseName.toLowerCase();
+            const data = bytes.slice(offset, offset + size);
+            if (lower.endsWith('.xlsx')) {
+              results.push({ name: baseName, data });
+            } else if (lower.endsWith('.zip')) {
+              // TAR内にZIPがネストされている場合も中身から .xlsx を抽出
+              try {
+                const innerZip = await JSZip.loadAsync(data);
+                for (const p of Object.keys(innerZip.files)) {
+                  const zf = innerZip.files[p];
+                  if (zf.dir || p.startsWith('__MACOSX/')) continue;
+                  const zBase = p.split(/[\\/]/).pop();
+                  if (zBase && !zBase.startsWith('._') && zBase.toLowerCase().endsWith('.xlsx')) {
+                    const zData = await zf.async('uint8array');
+                    results.push({ name: zBase, data: zData });
+                  }
+                }
+              } catch (e) {
+                console.warn('Nested zip read skipped:', baseName, e);
+              }
+            }
+          }
+        }
+        offset += Math.ceil(size / 512) * 512;
+      }
+      return { results, foundNames };
+    }
+
+    async function handleTarToSplitZips(tarFile) {
+      const btn = document.getElementById('tarToolBtn');
+      const MAX_ZIP_BYTES = 22 * 1024 * 1024; // 25MB上限に対する安全マージン
+      try {
+        if (btn) btn.classList.add('opacity-50', 'pointer-events-none');
+        showStatus(`TARを解析中: ${tarFile.name}...`, false);
+
+        const ab = await tarFile.arrayBuffer();
+        const { results: entries, foundNames } = await extractXlsxFromTar(ab);
+        if (entries.length === 0) {
+          const preview = foundNames.length > 0
+            ? `\n検出されたファイル(${foundNames.length}件中):\n${foundNames.slice(0, 10).join('\n')}`
+            : '\nTAR内のファイルエントリを読み取れませんでした（非対応の圧縮・形式の可能性があります）';
+          showStatus(`TAR内に .xlsx ファイルが見つかりませんでした${preview}`, true);
+          return;
+        }
+
+        // 既存ロジックで日時・エリアを判定し、日付ごとにグループ化
+        const groups = new Map();
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          showStatus(`解析・リネーム中 (${i + 1}/${entries.length}): ${e.name}`, false);
+          let newName = e.name;
+          let dateKey = 'unknown';
+          try {
+            const fileObj = new File([e.data], e.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const flight = await parseXlsxFile(fileObj);
+            const display = getFlightDisplayName(flight); // 例: 20261201-0804_Swan
+            newName = `${display}.xlsx`;
+            const m = display.match(/^(\d{8})/);
+            if (m) dateKey = m[1];
+          } catch (err) {
+            console.warn('TAR entry parse fallback:', e.name, err);
+          }
+          if (!groups.has(dateKey)) groups.set(dateKey, []);
+          groups.get(dateKey).push({ name: newName, data: e.data });
+        }
+
+        // 重複ファイル名回避しつつ、22MB未満に分割してZIP生成
+        const zipNames = [];
+        const sortedDates = Array.from(groups.keys()).sort();
+        const dateLabels = sortedDates.filter(d => /^\d{8}$/.test(d));
+        const manifestLabel = dateLabels.length > 0
+          ? `${dateLabels[0]}-${dateLabels[dateLabels.length - 1]}`
+          : tarFile.name.replace(/\.tar$/i, '');
+
+        const downloadBlob = (blob, filename) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        };
+
+        for (const dateKey of sortedDates) {
+          const items = groups.get(dateKey);
+          const usedNames = new Map();
+          let part = 1;
+          let currentSize = 0;
+          let zip = new JSZip();
+
+          const flushZip = async (isFinal, hasMultipleParts) => {
+            const zName = hasMultipleParts ? `${dateKey}_${part}.zip` : `${dateKey}.zip`;
+            const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+            downloadBlob(blob, zName);
+            zipNames.push(zName);
+            await new Promise(r => setTimeout(r, 250));
+          };
+
+          let hadSplit = false;
+          for (const item of items) {
+            if (currentSize > 0 && currentSize + item.data.byteLength > MAX_ZIP_BYTES) {
+              hadSplit = true;
+              await flushZip(false, true);
+              part++;
+              zip = new JSZip();
+              currentSize = 0;
+            }
+            const count = (usedNames.get(item.name) || 0) + 1;
+            usedNames.set(item.name, count);
+            const finalName = count > 1 ? item.name.replace(/\.xlsx$/i, `_${count}.xlsx`) : item.name;
+            zip.file(finalName, item.data);
+            currentSize += item.data.byteLength;
+          }
+          if (currentSize > 0) {
+            await flushZip(true, hadSplit || part > 1);
+          }
+        }
+
+        showStatus(`完了: ${zipNames.length} 個のZIPを出力しました\n${zipNames.join(', ')}`, false);
+      } catch (err) {
+        showStatus(`TAR変換エラー: ${err.message || err}`, true);
+      } finally {
+        if (btn) btn.classList.remove('opacity-50', 'pointer-events-none');
+      }
+    }
+
     bindEvents();
     initMap();
     renderAll();
     loadDefaultRoutes();
+    initPresetXlsx();
   </script>
 </body>
 </html>
