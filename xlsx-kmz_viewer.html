@@ -1159,10 +1159,9 @@
               <polyline points="9 18 15 12 9 6"/>
             </svg>
             <p class="text-xs font-bold text-cyan-300 truncate">デフォルトルート</p>
-            <span class="text-[10px] font-semibold text-slate-400 bg-slate-900/90 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0">${defaultRoutes.length}</span>
           </div>
           <div class="flex items-center gap-1 flex-shrink-0">
-            <button type="button" class="group-vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${anyDefaultVisible ? 'デフォルトルートをすべて非表示' : 'デフォルトルートをすべて表示'}">
+            <button type="button" class="group-vis-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors" title="${anyDefaultVisible ? '非表示にする' : '表示する'}">
               ${anyDefaultVisible ? `
                 <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -1175,7 +1174,7 @@
                 </svg>
               `}
             </button>
-            <button type="button" class="group-del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="デフォルトルートをすべて削除">
+            <button type="button" class="group-del-btn w-7 h-7 rounded-lg bg-slate-900 hover:bg-red-950/80 border border-slate-700 hover:border-red-800 text-slate-400 hover:text-red-300 flex items-center justify-center transition-colors" title="デフォルトルートをクリア">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
