@@ -376,6 +376,7 @@
       routeOverlays: [],
       loadOrder: [],
       manualOverrides: new Map(),
+      classifyCache: new Map(),
       basemap: 'esri',
       is3D: false,
       defaultRoutesExpanded: false,
@@ -642,6 +643,9 @@
         const label = state.manualOverrides.get(flight.id);
         return { label, area: detectAreaFromText(label) || detectPortAreaByCoords(flight) || flight.area || '', reason: '手動' };
       }
+      if (state.classifyCache.has(flight.id)) {
+        return state.classifyCache.get(flight.id);
+      }
       if (state.routeOverlays.length > 0 && flight.points.length >= 2) {
         const fStart = flight.points[0];
         const fEnd = flight.points[flight.points.length - 1];
@@ -723,14 +727,18 @@
 
         const chosen = bestRoute || nearestRoute;
         if (chosen) {
-          return {
+          const result = {
             label: chosen.name,
             area: chosen.area || detectAreaFromText(chosen.name) || flight.area || '',
             reason: '自動'
           };
+          state.classifyCache.set(flight.id, result);
+          return result;
         }
       }
-      return { label: 'その他', area: detectPortAreaByCoords(flight) || flight.area || '', reason: '自動' };
+      const fallback = { label: 'その他', area: detectPortAreaByCoords(flight) || flight.area || '', reason: '自動' };
+      state.classifyCache.set(flight.id, fallback);
+      return fallback;
     }
 
     function getElementsByLocalName(root, localName) {
@@ -1060,6 +1068,7 @@
             const routeObj = await parseKmzFile(file);
             state.routeOverlays.push(routeObj);
             state.loadOrder.push({ kind: 'kmz', id: routeObj.id });
+            state.classifyCache.clear();
           } else if (lower.endsWith('.xlsx')) {
             const flightObj = await parseXlsxFile(file);
             state.flights.push(flightObj);
@@ -1209,6 +1218,7 @@
           const names = new Set(defaultRoutes.map(r => r.name));
           state.routeOverlays = state.routeOverlays.filter(x => !ids.has(x.id));
           state.loadOrder = state.loadOrder.filter(x => !ids.has(x.id));
+          state.classifyCache.clear();
           if (names.has(state.filters.routeName) && !state.routeOverlays.some(x => x.name === state.filters.routeName)) {
             state.filters.routeName = '';
           }
@@ -1253,6 +1263,7 @@
               const removedName = r.name;
               state.routeOverlays = state.routeOverlays.filter(x => x.id !== r.id);
               state.loadOrder = state.loadOrder.filter(x => x.id !== r.id);
+              state.classifyCache.clear();
               if (state.filters.routeName === removedName && !state.routeOverlays.some(x => x.name === removedName)) {
                 state.filters.routeName = '';
               }
@@ -1302,6 +1313,7 @@
             const removedName = r.name;
             state.routeOverlays = state.routeOverlays.filter(x => x.id !== r.id);
             state.loadOrder = state.loadOrder.filter(x => x.id !== r.id);
+            state.classifyCache.clear();
             if (state.filters.routeName === removedName && !state.routeOverlays.some(x => x.name === removedName)) {
               state.filters.routeName = '';
             }
@@ -1374,6 +1386,12 @@
             state.flights = state.flights.filter(x => x.id !== f.id);
             state.loadOrder = state.loadOrder.filter(x => x.id !== f.id);
             state.manualOverrides.delete(f.id);
+            state.classifyCache.delete(f.id);
+            renderAll();
+          });
+          card.querySelector('.route-override-select').addEventListener('change', e => {
+            state.manualOverrides.set(f.id, e.target.value);
+            state.classifyCache.delete(f.id);
             renderAll();
           });
           card.querySelector('.route-override-select').addEventListener('change', e => {
@@ -2313,6 +2331,7 @@
         }
       }
       if (loaded.length > 0) {
+        state.classifyCache.clear();
         renderAll();
       }
     }
