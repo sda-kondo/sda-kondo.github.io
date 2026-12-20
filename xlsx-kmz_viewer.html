@@ -2429,6 +2429,13 @@
               const zRes = await fetch(`./xlsx/${encodeURIComponent(zipName)}`, { cache: 'no-store' });
               if (!zRes.ok) throw new Error(`ZIPの取得に失敗しました (${zRes.status})`);
               const ab = await zRes.arrayBuffer();
+              if (ab.byteLength < 22) {
+                throw new Error(`ZIPデータが破損または空です（取得サイズ: ${ab.byteLength} bytes）`);
+              }
+              const sig = new Uint8Array(ab, 0, 2);
+              if (sig[0] !== 0x50 || sig[1] !== 0x4b) {
+                throw new Error(`ZIP形式ではないデータが返されました（取得サイズ: ${ab.byteLength} bytes）`);
+              }
               const zip = await JSZip.loadAsync(ab);
               const xlsxEntries = Object.keys(zip.files).filter(p => {
                 const f = zip.files[p];
