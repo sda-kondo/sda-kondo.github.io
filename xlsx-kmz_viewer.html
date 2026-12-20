@@ -125,7 +125,7 @@
     <div id="markerOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-[11]"></div>
 
     <!-- Waypoint Hover Tooltip -->
-    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-lg px-2.5 py-1.5 shadow-xl text-xs font-semibold whitespace-nowrap"></div>
+    <div id="wpTooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-lg px-2.5 py-1.5 shadow-xl text-xs font-semibold whitespace-pre-line leading-snug"></div>
 
     <!-- Top-Left Basemap Switcher -->
     <div class="absolute top-3 left-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
@@ -599,7 +599,10 @@
           corners.push(...projectDirectionalFootprint(p));
         }
         const hull = buildConvexHull(corners);
-        if (hull.length >= 3) polys.push(hull);
+        if (hull.length >= 3) {
+          hull.timeStr = originPt?.timeStr || '';
+          polys.push(hull);
+        }
       }
       return polys;
     }
@@ -1246,8 +1249,8 @@
         }
       }
 
-      const hasVisibleLayers = visibleRoutes.some(r => r.visible) || visibleFlights.some(f => f.visible);
-      document.getElementById('exportMergedKmlBtn').disabled = !hasVisibleLayers;
+      const hasAnyLoaded = state.flights.length > 0;
+      document.getElementById('exportMergedKmlBtn').disabled = !hasAnyLoaded;
       drawOverlay();
     }
 
@@ -1292,6 +1295,10 @@
       const hitPolygons = [];
 
       // Ground layer: post-pause sweep (yellow) and pause FOV (orange)
+      const formatHoverTime = (raw) => {
+        const m = String(raw || '').match(/(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+        return m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}` : '';
+      };
       for (const f of scopedFlights) {
         const displayName = getFlightDisplayName(f);
         if (f.showTrack && f.points && f.points.length >= 2) {
@@ -1333,7 +1340,8 @@
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          hitPolygons.push({ pts, label: displayName });
+          const tText = formatHoverTime(poly.timeStr);
+          hitPolygons.push({ pts, label: tText ? `${tText}\n(${displayName})` : displayName });
         }
         for (const entry of f.pauseEntries || []) {
           const corners = entry.corners || [];
@@ -1350,7 +1358,8 @@
           ctx.strokeStyle = 'rgba(234, 88, 12, 0.95)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          hitPolygons.push({ pts, label: displayName });
+          const tText = formatHoverTime(entry.pt?.timeStr);
+          hitPolygons.push({ pts, label: tText ? `${tText}\n(${displayName})` : displayName });
         }
       }
       window.__hitPolygons = hitPolygons;
@@ -1428,18 +1437,11 @@
     }
 
     function exportMergedKml() {
-      const scopedRoutes = getAreaScopedRoutes().filter(r => r.visible && (!state.filters.routeName || r.name === state.filters.routeName));
-      const scopedFlights = getAreaScopedFlights().filter(f => f.visible && (!state.filters.routeName || classifyFlight(f).label === state.filters.routeName));
-      if (scopedRoutes.length === 0 && scopedFlights.length === 0) return;
-
-      const getExportBaseName = (rawName) => String(rawName || '')
-        .replace(/\.(xlsx|kmz|kml|wpml)$/i, '')
-        .trim();
+      const scopedFlights = state.flights;
+      if (scopedFlights.length === 0) return;
 
       const firstFlight = scopedFlights[0];
-      const exportDocName = firstFlight
-        ? getFlightDisplayName(firstFlight)
-        : `${formatFlightTimestamp('', scopedRoutes[0] ? scopedRoutes[0].name : '')}_${AREA_EN_MAP[scopedRoutes[0] ? scopedRoutes[0].area : AREA_NAMES[0]] || 'Kite'}`;
+      const exportDocName = getFlightDisplayName(firstFlight);
 
       const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1458,12 +1460,6 @@
           const coords = entry.corners.map(c => `${c.lon},${c.lat},0`).join(' ');
           lines.push(`    <Placemark><name>${escapeXml(baseName)}_停止時視野_${i + 1}</name><Style><LineStyle><color>f20c58ea</color><width>2</width></LineStyle><PolyStyle><color>591673f9</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
         });
-      }
-
-      for (const r of scopedRoutes) {
-        if (!r.coords || r.coords.length === 0) continue;
-        const coords = r.coords.map(c => `${c.lon},${c.lat},${c.aslStr || c.alt || 0}`).join(' ');
-        lines.push(`    <Placemark><name>${escapeXml(getExportBaseName(r.name))}</name><Style><LineStyle><color>ffffb703</color><width>3</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${coords}</coordinates></LineString></Placemark>`);
       }
 
       lines.push('  </Document>', '</kml>');
