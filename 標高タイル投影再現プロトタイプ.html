@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>M4TD IR 2.2x 標高タイル投影再現プロトタイプ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MapLibre GL JS (2D / 3D 地図表示) -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <!-- SheetJS (xlsx読み込み) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+    #map { height: 100%; width: 100%; min-height: 520px; background: #0f172a; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    .maplibregl-ctrl-attrib {
+      font-size: 10px !important;
+      background: rgba(15, 23, 42, 0.78) !important;
+      color: #cbd5e1 !important;
+    }
+    .maplibregl-ctrl-attrib a { color: #93c5fd !important; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col overflow-hidden">
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></div>
+      <h1 class="text-sm font-bold tracking-wide text-slate-100">
+        M4TD IR 2.2x 標高タイル投影再現 <span class="text-xs font-normal text-amber-400 ml-1">PROTO</span>
+      </h1>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span id="statusBadge" class="px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700">待機中</span>
+      <button id="exportCsvBtn" disabled class="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 font-medium transition">
+        検証用CSV出力
+      </button>
+    </div>
+  </header>
+
+  <!-- メインエリア -->
+  <div class="flex flex-1 min-h-0">
+
+    <!-- 左サイドバー：設定＆ログ読込 -->
+    <aside class="w-80 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 overflow-y-auto">
+      <div class="p-3.5 space-y-4">
+
+        <!-- 1. ファイルドロップ -->
+        <section>
+          <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">1. フライトログ読込 (.xlsx)</h2>
+          <label id="dropZone" class="block border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-lg p-4 text-center cursor-pointer transition bg-slate-950/60">
+            <input id="fileInput" type="file" accept=".xlsx,.xls" class="hidden" />
+            <p class="text-xs text-slate-300 font-medium">ファイルをドロップ または クリック</p>
+            <p id="fileName" class="text-[11px] text-slate-500 mt-1 truncate">未選択</p>
+          </label>
+        </section>
+
+        <!-- 2. レイ計算パラメータ調整 -->
+        <section class="border-t border-slate-800 pt-3.5">
+          <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">2. レイ計算パラメータ調整</h2>
+          <div class="space-y-2.5 text-xs">
+            <div class="p-2 rounded bg-slate-950/80 border border-slate-800 text-[10px] text-slate-400 leading-relaxed">
+              <div>・カメラ画角: <span class="text-slate-200 font-semibold">M4TD IR 2.2x 固定</span> (HFOV 16.76° / VFOV 13.46°)</div>
+              <div>・高度基準: <span class="text-slate-200 font-semibold">HAE − ジオイド高(自動補正)</span></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="block">
+                <span class="text-slate-400 text-[11px]">レイ刻み (m)</span>
+                <input id="stepDistInput" type="number" step="1" min="1" max="20" value="3" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 outline-none" />
+              </label>
+              <label class="block">
+                <span class="text-slate-400 text-[11px]">最大探索距離 (m)</span>
+                <input id="maxDistInput" type="number" step="50" min="50" max="2000" value="600" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 outline-none" />
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="block">
+                <span class="text-slate-400 text-[11px]">サンプル間引き</span>
+                <input id="strideInput" type="number" step="1" min="1" max="50" value="1" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 outline-none" />
+              </label>
+              <label class="block">
+                <span class="text-slate-400 text-[11px]">タイルズーム (DEM)</span>
+                <select id="demZoomSelect" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 outline-none">
+                  <option value="14" selected>z=14 (約10m/px)</option>
+                  <option value="13">z=13 (広域・高速)</option>
+                  <option value="15">z=15 (高精細・重)</option>
+                </select>
+              </label>
+            </div>
+            <label class="block">
+              <span class="text-slate-400 text-[11px]">ヨー角補正 (°) <span class="text-slate-500">※北基準ズレ時</span></span>
+              <input id="yawOffsetInput" type="number" step="1" value="0" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 outline-none" />
+            </label>
+          </div>
+        </section>
+
+        <!-- 実行ボタン -->
+        <button id="runBtn" disabled class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 font-bold text-xs tracking-wide transition shadow-lg">
+          標高タイルを取得して投影計算
+        </button>
+
+        <!-- 統計サマリー -->
+        <section id="statsBox" class="border-t border-slate-800 pt-3.5 text-[11px] space-y-1.5 hidden">
+          <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">計算結果サマリー</h2>
+          <div class="flex justify-between"><span class="text-slate-400">総サンプル数 (間引き後)</span><span id="statTotal" class="font-mono text-slate-100">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">中心レイ地形ヒット</span><span id="statHit" class="font-mono text-emerald-400">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">空振り (水平/遠距離)</span><span id="statMiss" class="font-mono text-amber-400">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">自動ジオイド高</span><span id="statGeoid" class="font-mono text-sky-300">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">離陸地点 DEM 標高</span><span id="statTakeoffDem" class="font-mono text-slate-100">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">キャッシュ済タイル数</span><span id="statTiles" class="font-mono text-sky-400">-</span></div>
+        </section>
+
+        <!-- ログメッセージ -->
+        <div id="logBox" class="text-[11px] text-slate-400 bg-slate-950 border border-slate-800 rounded p-2 font-mono max-h-32 overflow-y-auto whitespace-pre-wrap">ログ待機中...</div>
+      </div>
+    </aside>
+
+    <!-- 右エリア：地図 -->
+    <main class="flex-1 relative overflow-hidden">
+      <div id="map"></div>
+      <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+
+      <!-- 左上：ベースマップ切替 -->
+      <div class="absolute top-3 left-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
+        <button type="button" data-basemap="gsi_photo" class="basemap-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white">航空写真</button>
+        <button type="button" data-basemap="gsi_pale" class="basemap-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-300 hover:bg-slate-800">淡色地図</button>
+      </div>
+
+      <!-- 右上：2D / 3D / 全体切替 -->
+      <div class="absolute top-3 right-3 z-20 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 shadow-xl">
+        <button id="btn3D" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white">3D</button>
+        <button id="btn2D" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-800">2D</button>
+        <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+        <button id="btnFit" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-300 hover:bg-slate-800">全体</button>
+      </div>
+
+      <!-- 凡例 -->
+      <div class="absolute bottom-4 right-4 z-20 bg-slate-900/90 backdrop-blur border border-slate-700 rounded-lg p-2.5 text-[11px] space-y-1 shadow-xl pointer-events-none">
+        <div class="font-semibold text-slate-200 mb-1">凡例</div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 bg-emerald-500/20 border border-emerald-400 inline-block"></span><span>投影ポリゴン（自動）</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 bg-orange-500/75 border border-orange-400 inline-block"></span><span>投影ポリゴン（手動）</span></div>
+        <div class="text-[10px] text-slate-400 pt-1 border-t border-slate-700/70">※ 3D時：右ドラッグで回転・傾き調整</div>
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. 地図初期化 (MapLibre GL JS + 国土地理院 航空写真/淡色地図)
+    // =========================================================
+    const BASEMAP_STYLES = {
+      gsi_photo: {
+        version: 8,
+        sources: {
+          raster: {
+            type: 'raster',
+            tiles: ['https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg'],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院 シームレス写真'
+          }
+        },
+        layers: [{ id: 'base', type: 'raster', source: 'raster', minzoom: 2, maxzoom: 18 }]
+      },
+      gsi_pale: {
+        version: 8,
+        sources: {
+          raster: {
+            type: 'raster',
+            tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            attribution: '&copy; 国土地理院 淡色地図'
+          }
+        },
+        layers: [{ id: 'base', type: 'raster', source: 'raster', minzoom: 2, maxzoom: 18 }]
+      }
+    };
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: BASEMAP_STYLES.gsi_photo,
+      center: [141.4, 43.0],
+      zoom: 12,
+      pitch: 55,
+      bearing: -10,
+      maxPitch: 85,
+      antialias: true
+    });
+
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    let is3D = true;
+    let renderPolygons = []; // { pts: [{lat, lng}, ...] }
+    let renderHits = [];     // { lat, lng, dist, demAlt, index, time, pitch, yaw, irZoom }
+
+    function projectLngLatAlt(lng, lat, altMeters) {
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], altMeters || 0);
+      const canvas = map.getCanvas();
+      const mercMatrix = map.transform && (map.transform.mercatorMatrix || map.transform.projMatrix);
+      if (mercMatrix && mercMatrix.length === 16) {
+        const clipX = mercMatrix[0] * mc.x + mercMatrix[4] * mc.y + mercMatrix[8] * mc.z + mercMatrix[12];
+        const clipY = mercMatrix[1] * mc.x + mercMatrix[5] * mc.y + mercMatrix[9] * mc.z + mercMatrix[13];
+        const clipW = mercMatrix[3] * mc.x + mercMatrix[7] * mc.y + mercMatrix[11] * mc.z + mercMatrix[15];
+        if (clipW <= 0) return null;
+        return {
+          x: ((clipX / clipW + 1) * 0.5) * canvas.clientWidth,
+          y: ((1 - clipY / clipW) * 0.5) * canvas.clientHeight
+        };
+      }
+      return map.project([lng, lat]);
+    }
+
+    function drawOverlay() {
+      const canvas = map.getCanvas();
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      if (overlayCanvas.width !== Math.round(w * dpr) || overlayCanvas.height !== Math.round(h * dpr)) {
+        overlayCanvas.width = Math.round(w * dpr);
+        overlayCanvas.height = Math.round(h * dpr);
+      }
+
+      const ctx = overlayCanvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      // 1) カメラ投影ポリゴン（地表）のみ描画（飛行軌跡・着弾点は非表示）
+      for (const poly of renderPolygons) {
+        const pts = poly.pts.map(p => projectLngLatAlt(p.lng, p.lat, 0));
+        if (pts.some(p => !p)) continue;
+        ctx.beginPath();
+        pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        if (poly.isManual) {
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.72)';
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
+          ctx.lineWidth = 1.5;
+        } else {
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+          ctx.lineWidth = 1;
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function fitTrackBounds() {
+      if (!rawRecords.length) return;
+      const bounds = new maplibregl.LngLatBounds();
+      rawRecords.forEach(r => bounds.extend([r.lng, r.lat]));
+      renderHits.forEach(h => bounds.extend([h.lng, h.lat]));
+      map.fitBounds(bounds, { padding: 60, pitch: is3D ? 55 : 0, duration: 500 });
+    }
+
+    map.on('render', drawOverlay);
+    map.on('move', drawOverlay);
+    map.on('resize', drawOverlay);
+    map.on('load', () => { map.resize(); drawOverlay(); });
+
+    // ベースマップ・2D/3D・全体ボタン
+    document.querySelectorAll('.basemap-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.basemap;
+        if (!BASEMAP_STYLES[key]) return;
+        document.querySelectorAll('.basemap-btn').forEach(b => {
+          b.className = `basemap-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold ${b === btn ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`;
+        });
+        map.setStyle(BASEMAP_STYLES[key]);
+      });
+    });
+
+    document.getElementById('btn3D').addEventListener('click', () => {
+      is3D = true;
+      document.getElementById('btn3D').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white';
+      document.getElementById('btn2D').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-800';
+      map.easeTo({ pitch: 55, duration: 400 });
+    });
+
+    document.getElementById('btn2D').addEventListener('click', () => {
+      is3D = false;
+      document.getElementById('btn2D').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white';
+      document.getElementById('btn3D').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-800';
+      map.easeTo({ pitch: 0, bearing: 0, duration: 400 });
+    });
+
+    document.getElementById('btnFit').addEventListener('click', fitTrackBounds);
+
+    // =========================================================
+    // 2. 国土地理院 標高タイル (DEM PNG) 取得＆キャッシュ
+    // =========================================================
+    const demTileCache = new Map();
+
+    function latLngToTileXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const xFloat = (lng + 180) / 360 * n;
+      const latRad = lat * Math.PI / 180;
+      const yFloat = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+      return {
+        x: Math.floor(xFloat),
+        y: Math.floor(yFloat),
+        px: Math.floor((xFloat - Math.floor(xFloat)) * 256),
+        py: Math.floor((yFloat - Math.floor(yFloat)) * 256)
+      };
+    }
+
+    async function fetchDemTile(z, x, y) {
+      const key = `${z}/${x}/${y}`;
+      if (demTileCache.has(key)) return demTileCache.get(key);
+
+      const url = `https://cyberjapandata.gsi.go.jp/xyz/dem_png/${z}/${x}/${y}.png`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          demTileCache.set(key, null);
+          return null;
+        }
+        const blob = await res.blob();
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const imgData = ctx.getImageData(0, 0, 256, 256).data;
+        demTileCache.set(key, imgData);
+        return imgData;
+      } catch (e) {
+        demTileCache.set(key, null);
+        return null;
+      }
+    }
+
+    function decodeGsiDemPixel(r, g, b) {
+      const x = (r << 16) + (g << 8) + b;
+      if (x === 0x800000) return null;
+      if (x < 0x800000) return x * 0.01;
+      return (x - 0x1000000) * 0.01;
+    }
+
+    async function getElevation(lat, lng, z) {
+      const { x, y, px, py } = latLngToTileXY(lat, lng, z);
+      const data = await fetchDemTile(z, x, y);
+      if (!data) return null;
+      const idx = (py * 256 + px) * 4;
+      return decodeGsiDemPixel(data[idx], data[idx + 1], data[idx + 2]);
+    }
+
+    // ジオイド高自動取得（国土地理院API優先 → 失敗時は日本域高精度近似モデルへフォールバック）
+    const geoidCache = new Map();
+    function estimateJapanGeoidHeight(lat, lng) {
+      // 北海道（道央・道北・道東）〜本州のGSIGEO2011準拠バイリニア補間テーブル
+      // 札幌・千歳(43.0, 141.4): ~32.6m / 旭川・名寄(44.2, 142.4): ~33.5m / 紋別・滝上(44.2, 143.1): ~33.2m / 北見・網走(44.0, 144.0): ~32.2m
+      const grid = [
+        { lat: 45.4, lng: 141.7, n: 32.8 },
+        { lat: 44.3, lng: 141.7, n: 33.4 },
+        { lat: 44.2, lng: 143.1, n: 33.2 },
+        { lat: 44.0, lng: 144.3, n: 31.8 },
+        { lat: 43.8, lng: 142.4, n: 34.2 },
+        { lat: 43.1, lng: 141.4, n: 32.6 },
+        { lat: 43.0, lng: 144.4, n: 29.8 },
+        { lat: 42.3, lng: 141.0, n: 33.8 },
+        { lat: 41.8, lng: 140.7, n: 35.2 },
+        { lat: 38.3, lng: 140.9, n: 38.5 },
+        { lat: 35.7, lng: 139.7, n: 36.7 },
+        { lat: 34.7, lng: 135.5, n: 37.8 },
+        { lat: 33.6, lng: 130.4, n: 32.5 }
+      ];
+      let wSum = 0, wnSum = 0;
+      for (const pt of grid) {
+        const dLat = (lat - pt.lat) * 111.0;
+        const dLng = (lng - pt.lng) * 111.0 * Math.cos(lat * Math.PI / 180);
+        const distSq = dLat * dLat + dLng * dLng;
+        if (distSq < 1e-4) return pt.n;
+        const w = 1.0 / distSq;
+        wSum += w;
+        wnSum += w * pt.n;
+      }
+      return wnSum / wSum;
+    }
+
+    async function getGeoidHeightAuto(lat, lng) {
+      const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      if (geoidCache.has(key)) return geoidCache.get(key);
+
+      try {
+        const url = `https://vldb.gsi.go.jp/sokuchi/surveycalc/geoid/calcgh/cgi/geoidcalc.pl?outputType=json&latitude=${lat}&longitude=${lng}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          const val = Number(json?.OutputData?.geoidHeight);
+          if (Number.isFinite(val)) {
+            const info = { height: val, source: '国土地理院API' };
+            geoidCache.set(key, info);
+            return info;
+          }
+        }
+      } catch (e) {
+        // CORS等による失敗時はローカル補間モデルへフォールバック
+      }
+
+      const est = estimateJapanGeoidHeight(lat, lng);
+      const info = { height: est, source: '自動補間モデル' };
+      geoidCache.set(key, info);
+      return info;
+    }
+
+    // =========================================================
+    // 3. 座標・ベクトル計算 (ENU局所座標 + レイ・マーチング)
+    // =========================================================
+    const DEG2RAD = Math.PI / 180;
+    const EARTH_R = 6378137.0;
+
+    // DJI Matrice 4TD 赤外線カメラ公式仕様 (DFOV 45°, 640x512 [5:4]) から算出した 2.2x 固定画角
+    const M4TD_IR_22X_HFOV_DEG = 16.76;
+    const M4TD_IR_22X_VFOV_DEG = 13.46;
+
+    function cameraRayToEnu(u, v, yawDeg, pitchDeg, rollDeg) {
+      // カメラ座標系: 前=+Z, 右=+X, 上=+Y
+      let x = u, y = v, z = 1.0;
+      const invLen = 1.0 / Math.hypot(x, y, z);
+      x *= invLen; y *= invLen; z *= invLen;
+
+      // Roll (Z軸周り)
+      const rRad = (rollDeg || 0) * DEG2RAD;
+      const cr = Math.cos(rRad), sr = Math.sin(rRad);
+      const xr = x * cr - y * sr;
+      const yr = x * sr + y * cr;
+      const zr = z;
+
+      // Pitch (X軸周り: 下向き負)
+      const pRad = (pitchDeg || 0) * DEG2RAD;
+      const cp = Math.cos(pRad), sp = Math.sin(pRad);
+      const xp = xr;
+      const yp = yr * cp + zr * sp;
+      const zp = -yr * sp + zr * cp;
+
+      // Yaw (北=0°, 時計回り正)
+      const yRad = (yawDeg || 0) * DEG2RAD;
+      const cy = Math.cos(yRad), sy = Math.sin(yRad);
+      return {
+        e: xp * cy + zp * sy,
+        n: -xp * sy + zp * cy,
+        u: yp
+      };
+    }
+
+    async function raycastToDem(lat0, lng0, alt0, rayEnu, stepM, maxDistM, demZ) {
+      const cosLat = Math.cos(lat0 * DEG2RAD);
+      for (let d = stepM; d <= maxDistM; d += stepM) {
+        const dE = rayEnu.e * d;
+        const dN = rayEnu.n * d;
+        const rayAlt = alt0 + rayEnu.u * d;
+        const lat = lat0 + (dN / EARTH_R) / DEG2RAD;
+        const lng = lng0 + (dE / (EARTH_R * cosLat)) / DEG2RAD;
+        const demAlt = await getElevation(lat, lng, demZ);
+        if (demAlt !== null && rayAlt <= demAlt) {
+          return { hit: true, lat, lng, dist: d, demAlt };
+        }
+      }
+      return { hit: false, lat: null, lng: null, dist: null, demAlt: null };
+    }
+
+    // =========================================================
+    // 4. UI・ログ読込管理
+    // =========================================================
+    let rawRecords = [];
+    let computedResults = [];
+
+    const ui = {
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      fileName: document.getElementById('fileName'),
+      statusBadge: document.getElementById('statusBadge'),
+      runBtn: document.getElementById('runBtn'),
+      exportCsvBtn: document.getElementById('exportCsvBtn'),
+      logBox: document.getElementById('logBox'),
+      statsBox: document.getElementById('statsBox'),
+      statTotal: document.getElementById('statTotal'),
+      statHit: document.getElementById('statHit'),
+      statMiss: document.getElementById('statMiss'),
+      statGeoid: document.getElementById('statGeoid'),
+      statTakeoffDem: document.getElementById('statTakeoffDem'),
+      statTiles: document.getElementById('statTiles'),
+      stepDistInput: document.getElementById('stepDistInput'),
+      maxDistInput: document.getElementById('maxDistInput'),
+      strideInput: document.getElementById('strideInput'),
+      demZoomSelect: document.getElementById('demZoomSelect'),
+      yawOffsetInput: document.getElementById('yawOffsetInput'),
+    };
+
+    function logMsg(msg) {
+      const time = new Date().toLocaleTimeString('ja-JP');
+      ui.logBox.textContent = `[${time}] ${msg}\n` + ui.logBox.textContent;
+    }
+
+    function parseNum(v) {
+      if (v === null || v === undefined) return NaN;
+      const s = String(v).trim();
+      if (!s || s === '--') return NaN;
+      const n = Number(s);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    function parseTimeKey(v) {
+      if (!v) return '';
+      const m = String(v).match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/);
+      return m ? m[1] : String(v).trim();
+    }
+
+    // "pitch: -45 \n, row: 0 \n, yaw: 120" のような姿勢セルをパース
+    function parseAttitudeText(val) {
+      if (val == null) return { pitch: NaN, roll: NaN, yaw: NaN };
+      const s = String(val);
+      const pm = s.match(/pitch\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+      const rm = s.match(/(?:roll|row)\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+      const ym = s.match(/yaw\s*[：:=]\s*([+-]?\d+(?:\.\d+)?)/i);
+      return {
+        pitch: pm ? Number(pm[1]) : NaN,
+        roll: rm ? Number(rm[1]) : NaN,
+        yaw: ym ? Number(ym[1]) : NaN
+      };
+    }
+
+    // "経度：141.xxxx \n 緯度：43.xxxx \n 高度 50.0" をパース
+    function parseCoordText(val) {
+      if (val == null) return { lat: NaN, lng: NaN, alt: NaN };
+      const s = String(val);
+      const latM = s.match(/緯度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
+      const lngM = s.match(/経度[：:]\s*([+-]?\d+(?:\.\d+)?)/);
+      const altM = s.match(/高度\s*([+-]?\d+(?:\.\d+)?)/);
+      return {
+        lat: latM ? Number(latM[1]) : NaN,
+        lng: lngM ? Number(lngM[1]) : NaN,
+        alt: altM ? Number(altM[1]) : NaN
+      };
+    }
+
+    function pickKey(keys, patterns) {
+      const lowerKeys = keys.map(k => ({ orig: k, low: k.toLowerCase().replace(/[\s_()（）]/g, '') }));
+      for (const pat of patterns) {
+        const hit = lowerKeys.find(k => k.low.includes(pat));
+        if (hit) return hit.orig;
+      }
+      return null;
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      ui.fileName.textContent = file.name;
+      ui.statusBadge.textContent = '解析中...';
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const sheetNames = wb.SheetNames || [];
+
+        const flightSheetName = sheetNames.find(n => n.includes('飛行データ'));
+        const gimbalSheetName = sheetNames.find(n => n.includes('ジンバル') || /gimbal/i.test(n));
+
+        // 1) FlightHub 2 マルチシート構成の場合
+        if (flightSheetName) {
+          // ジンバルステータスを時間キーで辞書化
+          const gimbalByTime = new Map();
+          if (gimbalSheetName) {
+            const gRows = XLSX.utils.sheet_to_json(wb.Sheets[gimbalSheetName], { header: 1, raw: false });
+            let gTimeIdx = 0, gAttIdx = -1;
+            for (let i = 0; i < Math.min(gRows.length, 5); i++) {
+              const r = gRows[i];
+              if (!Array.isArray(r)) continue;
+              r.forEach((cell, idx) => {
+                const t = String(cell ?? '').trim();
+                if (/時間|time/i.test(t)) gTimeIdx = idx;
+                if (/ジンバル姿勢|gimbal/i.test(t)) gAttIdx = idx;
+              });
+            }
+            for (let i = 1; i < gRows.length; i++) {
+              const r = gRows[i];
+              if (!Array.isArray(r)) continue;
+              const tk = parseTimeKey(r[gTimeIdx]);
+              if (!tk) continue;
+              const att = parseAttitudeText(gAttIdx >= 0 ? r[gAttIdx] : r.join(' '));
+              if (Number.isFinite(att.pitch) || Number.isFinite(att.yaw)) {
+                gimbalByTime.set(tk, att);
+              }
+            }
+          }
+
+          // 飛行データシートの解析
+          const fRows = XLSX.utils.sheet_to_json(wb.Sheets[flightSheetName], { header: 1, raw: false });
+          let fTimeIdx = 0, fModeIdx = -1, fCoordIdx = -1, fRelAltIdx = -1, fEllipAltIdx = -1, fAglAltIdx = -1, fAirAttIdx = -1, fRtkIdx = -1;
+          for (let i = 0; i < Math.min(fRows.length, 5); i++) {
+            const r = fRows[i];
+            if (!Array.isArray(r)) continue;
+            r.forEach((cell, idx) => {
+              const t = String(cell ?? '').trim();
+              if (/時間|time/i.test(t)) fTimeIdx = idx;
+              if (t.includes('機体モード')) fModeIdx = idx;
+              if (t.includes('現在の機体の座標')) fCoordIdx = idx;
+              if (t.includes('離陸点相対高度')) fRelAltIdx = idx;
+              if (t.includes('楕円体高')) fEllipAltIdx = idx;
+              if (t.includes('対地高度')) fAglAltIdx = idx;
+              if (t.includes('機体の姿勢')) fAirAttIdx = idx;
+              if (t.includes('RTK収束状態')) fRtkIdx = idx;
+            });
+          }
+
+          rawRecords = [];
+          for (let i = 1; i < fRows.length; i++) {
+            const r = fRows[i];
+            if (!Array.isArray(r)) continue;
+            const tk = parseTimeKey(r[fTimeIdx]);
+            const modeStr = fModeIdx >= 0 ? String(r[fModeIdx] ?? '').trim() : '';
+            const rtkStr = fRtkIdx >= 0 ? String(r[fRtkIdx] ?? '').trim() : '';
+            const isRtkConverged = rtkStr !== '' && /収束/.test(rtkStr) && !/未収束/.test(rtkStr);
+            const isManual = /手動|manual/i.test(modeStr);
+            const coord = parseCoordText(fCoordIdx >= 0 ? r[fCoordIdx] : r.join(' '));
+            if (!Number.isFinite(coord.lat) || !Number.isFinite(coord.lng) || Math.abs(coord.lat) < 0.1) continue;
+
+            const relAlt = fRelAltIdx >= 0 ? parseNum(r[fRelAltIdx]) : NaN;
+            const ellipAlt = fEllipAltIdx >= 0 ? parseNum(r[fEllipAltIdx]) : NaN;
+            const aglAlt = fAglAltIdx >= 0 ? parseNum(r[fAglAltIdx]) : NaN;
+            // HAE（楕円体高）を優先して取得し、なければ相対高度・座標文字列内の高度へフォールバック
+            const alt = Number.isFinite(ellipAlt) ? ellipAlt : (Number.isFinite(relAlt) ? relAlt : (Number.isFinite(coord.alt) ? coord.alt : aglAlt));
+            if (!Number.isFinite(alt)) continue;
+
+            const airAtt = parseAttitudeText(fAirAttIdx >= 0 ? r[fAirAttIdx] : '');
+            const gAtt = gimbalByTime.get(tk) || { pitch: NaN, roll: NaN, yaw: NaN };
+
+            rawRecords.push({
+              index: rawRecords.length,
+              time: tk || String(i),
+              mode: modeStr,
+              rtkStatus: rtkStr,
+              isRtkConverged,
+              isManual,
+              lat: coord.lat,
+              lng: coord.lng,
+              alt,
+              ellipAlt: Number.isFinite(ellipAlt) ? ellipAlt : '',
+              aglAlt: Number.isFinite(aglAlt) ? aglAlt : '',
+              yaw: Number.isFinite(gAtt.yaw) ? gAtt.yaw : (Number.isFinite(airAtt.yaw) ? airAtt.yaw : 0),
+              pitch: Number.isFinite(gAtt.pitch) ? gAtt.pitch : -90,
+              roll: Number.isFinite(gAtt.roll) ? gAtt.roll : 0
+            });
+          }
+
+          logMsg(`FlightHub 2 読込完了: ${rawRecords.length} 件\n結合シート: 飛行データ=${flightSheetName}, ジンバル=${gimbalSheetName || 'なし'} (${gimbalByTime.size}時刻)`);
+          ui.statusBadge.textContent = `${rawRecords.length} 件読込済`;
+          ui.runBtn.disabled = rawRecords.length === 0;
+          return;
+        }
+
+        // 2) 従来の単一シート (CSV / 汎用XLSX) フォールバック
+        const sheet = wb.Sheets[sheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
+        if (!rows.length) throw new Error('データ行が見つかりません');
+
+        const keys = Object.keys(rows[0]);
+        const kLat = pickKey(keys, ['latitude', 'lat', '緯度']);
+        const kLng = pickKey(keys, ['longitude', 'lng', 'lon', '経度']);
+        const kAlt = pickKey(keys, ['height', 'altitude', 'alt', '高度']);
+        const kYaw = pickKey(keys, ['gimbal_yaw', 'gimbalyaw', 'yaw', 'heading', '方位', 'ヨー']);
+        const kPitch = pickKey(keys, ['gimbal_pitch', 'gimbalpitch', 'pitch', 'ピッチ']);
+        const kRoll = pickKey(keys, ['gimbal_roll', 'gimbalroll', 'roll', 'ロール']);
+        const kTime = pickKey(keys, ['time', 'datetime', 'timestamp', '時刻', '時間']);
+
+        if (!kLat || !kLng || !kAlt) {
+          throw new Error(`必須列(緯度/経度/高度)を検出できませんでした (検出: lat=${kLat}, lng=${kLng}, alt=${kAlt})`);
+        }
+
+        rawRecords = rows
+          .map((r, i) => ({
+            index: i,
+            time: kTime ? String(r[kTime] ?? '') : String(i),
+            lat: Number(r[kLat]),
+            lng: Number(r[kLng]),
+            alt: Number(r[kAlt]),
+            ellipAlt: '',
+            aglAlt: '',
+            yaw: kYaw ? Number(r[kYaw]) : 0,
+            pitch: kPitch ? Number(r[kPitch]) : -90,
+            roll: kRoll ? Number(r[kRoll]) : 0,
+            irZoom: ''
+          }))
+          .filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng) && Number.isFinite(r.alt) && Math.abs(r.lat) > 0.1);
+
+        logMsg(`読込完了(単一シート): ${rawRecords.length} 件`);
+        ui.statusBadge.textContent = `${rawRecords.length} 件読込済`;
+        ui.runBtn.disabled = rawRecords.length === 0;
+      } catch (err) {
+        logMsg(`エラー: ${err.message}`);
+        ui.statusBadge.textContent = '読込失敗';
+      }
+    }
+
+    // ドラッグ&ドロップ
+    ui.dropZone.addEventListener('dragover', e => { e.preventDefault(); ui.dropZone.classList.add('border-emerald-400'); });
+    ui.dropZone.addEventListener('dragleave', () => ui.dropZone.classList.remove('border-emerald-400'));
+    ui.dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      ui.dropZone.classList.remove('border-emerald-400');
+      if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+    ui.fileInput.addEventListener('change', e => {
+      if (e.target.files[0]) handleFile(e.target.files[0]);
+    });
+
+    // =========================================================
+    // 5. 投影計算＆地図描画メイン処理
+    // =========================================================
+    ui.runBtn.addEventListener('click', async () => {
+      if (!rawRecords.length) return;
+      ui.runBtn.disabled = true;
+      ui.exportCsvBtn.disabled = true;
+      ui.statusBadge.textContent = '標高タイル取得・計算中...';
+      renderPolygons = [];
+      renderHits = [];
+      computedResults = [];
+      drawOverlay();
+
+      const uMax = Math.tan((M4TD_IR_22X_HFOV_DEG / 2) * DEG2RAD);
+      const vMax = Math.tan((M4TD_IR_22X_VFOV_DEG / 2) * DEG2RAD);
+      const stepM = Math.max(1, Number(ui.stepDistInput.value) || 3);
+      const maxDistM = Math.max(50, Number(ui.maxDistInput.value) || 600);
+      const stride = Math.max(1, Math.floor(Number(ui.strideInput.value) || 1));
+      const demZ = Number(ui.demZoomSelect.value) || 14;
+      const yawOffset = Number(ui.yawOffsetInput.value) || 0;
+
+      // RTK収束済の最初の点を離陸基準点として採用（なければ先頭点）
+      const refPoint = rawRecords.find(r => r.isRtkConverged) || rawRecords[0];
+      const [takeoffDem, geoidInfo] = await Promise.all([
+        getElevation(refPoint.lat, refPoint.lng, demZ),
+        getGeoidHeightAuto(refPoint.lat, refPoint.lng)
+      ]);
+      const geoidH = geoidInfo.height;
+      logMsg(`基準点(${refPoint.isRtkConverged ? 'RTK収束済' : '先頭点'}): DEM標高 ${takeoffDem !== null ? takeoffDem.toFixed(2) + ' m' : '取得不可'} / 自動ジオイド高 +${geoidH.toFixed(2)} m (${geoidInfo.source})`);
+
+      fitTrackBounds();
+
+      const cornerSpecs = [
+        { u: -uMax, v: vMax },
+        { u: uMax, v: vMax },
+        { u: uMax, v: -vMax },
+        { u: -uMax, v: -vMax }
+      ];
+
+      let hitCount = 0;
+      let missCount = 0;
+      let processed = 0;
+
+      for (let i = 0; i < rawRecords.length; i += stride) {
+        const rec = rawRecords[i];
+        // HAE（楕円体高）からジオイド高を差し引いて正標高（DEM基準）に変換
+        const absAlt = rec.alt - geoidH;
+        const yaw = rec.yaw + yawOffset;
+        const pitch = rec.pitch;
+        const roll = rec.roll;
+
+        const centerRay = cameraRayToEnu(0, 0, yaw, pitch, roll);
+        const centerHit = await raycastToDem(rec.lat, rec.lng, absAlt, centerRay, stepM, maxDistM, demZ);
+
+        const cornerHits = [];
+        for (const c of cornerSpecs) {
+          const ray = cameraRayToEnu(c.u, c.v, yaw, pitch, roll);
+          const res = await raycastToDem(rec.lat, rec.lng, absAlt, ray, stepM, maxDistM, demZ);
+          cornerHits.push(res);
+        }
+
+        processed++;
+        if (centerHit.hit) {
+          hitCount++;
+          renderHits.push({
+            lat: centerHit.lat,
+            lng: centerHit.lng,
+            dist: centerHit.dist,
+            demAlt: centerHit.demAlt,
+            index: rec.index,
+            time: rec.time,
+            pitch,
+            yaw
+          });
+        } else {
+          missCount++;
+        }
+
+        if (cornerHits.every(h => h.hit)) {
+          renderPolygons.push({
+            pts: cornerHits.map(h => ({ lat: h.lat, lng: h.lng })),
+            isManual: Boolean(rec.isManual)
+          });
+        }
+
+        computedResults.push({
+          index: rec.index,
+          time: rec.time,
+          mode: rec.mode || '',
+          isManual: rec.isManual ? 1 : 0,
+          droneLat: rec.lat,
+          droneLng: rec.lng,
+          droneAltInput: rec.alt,
+          droneAltEllip: rec.ellipAlt,
+          droneAltAgl: rec.aglAlt,
+          geoidHeightM: geoidH.toFixed(2),
+          droneAltAbs: absAlt.toFixed(2),
+          yaw,
+          pitch,
+          roll,
+          centerHit: centerHit.hit ? 1 : 0,
+          centerDistM: centerHit.hit ? centerHit.dist : '',
+          centerLat: centerHit.hit ? centerHit.lat : '',
+          centerLng: centerHit.hit ? centerHit.lng : '',
+          centerDemAlt: centerHit.hit ? centerHit.demAlt.toFixed(2) : '',
+          allCornersHit: cornerHits.every(h => h.hit) ? 1 : 0
+        });
+
+        if (processed % 20 === 0) {
+          ui.statusBadge.textContent = `計算中 ${processed}/${Math.ceil(rawRecords.length / stride)}`;
+          drawOverlay();
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+
+      drawOverlay();
+      fitTrackBounds();
+
+      ui.statsBox.classList.remove('hidden');
+      ui.statTotal.textContent = processed;
+      ui.statHit.textContent = hitCount;
+      ui.statMiss.textContent = missCount;
+      ui.statGeoid.textContent = `+${geoidH.toFixed(2)} m (${geoidInfo.source})`;
+      ui.statTakeoffDem.textContent = takeoffDem !== null ? `${takeoffDem.toFixed(2)} m` : '取得不可';
+      ui.statTiles.textContent = demTileCache.size;
+
+      ui.statusBadge.textContent = `完了 (ヒット ${hitCount}/${processed})`;
+      logMsg(`計算完了: ${processed}件処理 / ヒット${hitCount}件 / 空振り${missCount}件`);
+      ui.runBtn.disabled = false;
+      ui.exportCsvBtn.disabled = computedResults.length === 0;
+    });
+
+    // =========================================================
+    // 6. 検証用 CSV 出力
+    // =========================================================
+    ui.exportCsvBtn.addEventListener('click', () => {
+      if (!computedResults.length) return;
+      const headers = Object.keys(computedResults[0]);
+      const csvRows = [
+        headers.join(','),
+        ...computedResults.map(row => headers.map(h => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(','))
+      ];
+      const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `m4td_ir_projection_verify_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
