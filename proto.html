@@ -32,21 +32,14 @@
 
   <!-- Left Panel -->
   <aside class="w-[320px] xl:w-[350px] flex-shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col h-full z-20 shadow-2xl">
-    <div class="p-4 border-b border-slate-800">
-      <div class="flex items-center justify-between gap-2">
-        <h1 class="text-sm font-bold tracking-tight text-white">M4TD IR 投影再現</h1>
-        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 border border-blue-500/40">PROTO</span>
-      </div>
-    </div>
-
     <div class="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
       <!-- File Upload -->
       <section>
         <label id="dropZone"
           class="flex flex-col items-center justify-center h-24 px-3 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-slate-800/40 hover:bg-blue-950/20 cursor-pointer transition-all select-none">
           <input id="fileInput" type="file" accept=".xlsx,.xls" multiple class="sr-only" />
-          <p class="text-xs font-semibold text-slate-200 text-center">ここにログ（XLSX）をドロップ</p>
-          <p class="text-[11px] text-slate-400 mt-0.5 text-center">またはクリックして選択（複数可）</p>
+          <p class="text-xs font-semibold text-slate-200 text-center">ここにログ.xlsxをドロップ</p>
+          <p class="text-[11px] text-slate-400 mt-0.5 text-center">またはクリックして選択（複数化）</p>
         </label>
       </section>
 
@@ -59,7 +52,7 @@
       <section class="space-y-2 pt-2 border-t border-slate-800">
         <button id="exportKmlBtn" type="button" disabled
           class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all">
-          KML ダウンロード
+          KMLダウンロード
         </button>
         <p id="statusText" class="text-[11px] text-slate-400 text-center pt-1">待機中...</p>
       </section>
