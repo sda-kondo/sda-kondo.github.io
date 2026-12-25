@@ -92,15 +92,15 @@
       <div class="flex items-center gap-3 flex-wrap">
         <span class="inline-flex items-center gap-1.5">
           <span class="w-4 h-0.5 bg-sky-400"></span>
-          飛行軌跡
+          軌跡
         </span>
         <span class="inline-flex items-center gap-1.5">
           <span class="w-3 h-2.5 rounded-sm bg-emerald-400/20 border border-emerald-400"></span>
-          IR 2.2x（自動）
+          自動
         </span>
         <span class="inline-flex items-center gap-1.5">
           <span class="w-3 h-2.5 rounded-sm bg-orange-500/70 border border-orange-500"></span>
-          IR 2.2x（手動）
+          手動
         </span>
       </div>
     </div>
@@ -210,9 +210,9 @@
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
-        delBtn.className = 'flex-shrink-0 text-slate-400 hover:text-rose-400 transition-colors px-1 font-bold';
-        delBtn.title = 'このファイルを削除';
-        delBtn.textContent = '×';
+        delBtn.className = 'flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/20 transition-colors';
+        delBtn.title = '削除';
+        delBtn.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
         delBtn.addEventListener('click', () => {
           flights.splice(idx, 1);
           renderLoadedFilesList();
@@ -790,15 +790,15 @@
       <LineStyle><color>e6f8bd38</color><width>3</width></LineStyle>
     </Style>
     <Folder>
-      <name>IR 2.2x（自動）</name>
+      <name>自動</name>
       ${polyAutoXml.join('\n      ')}
     </Folder>
     <Folder>
-      <name>IR 2.2x（手動）</name>
+      <name>手動</name>
       ${polyManualXml.join('\n      ')}
     </Folder>
     <Folder>
-      <name>飛行軌跡</name>
+      <name>軌跡</name>
       ${tracksXml.join('\n      ')}
     </Folder>
   </Document>
